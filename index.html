@@ -26,7 +26,6 @@
     </style>
 </head>
 <body>
-    <!-- Шаги (оставил без изменений для краткости) -->
     <div class="step active" id="step1">
         <h2>Шаг 1. Канал</h2>
         <p>Где будем проводить розыгрыш?</p>
@@ -67,6 +66,11 @@
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
+        
+        // Получаем ID пользователя из URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('user_id');
+        
         let currentStep = 1;
 
         function nextStep(step) {
@@ -94,7 +98,7 @@
 
             const data = {
                 action: "create_giveaway",
-                user_id: tg.initDataUnsafe?.user?.id,
+                user_id: userId, // Берем ID из URL
                 channel: document.getElementById('channel').value,
                 prize: document.getElementById('prize').value,
                 type: document.getElementById('type').value,
