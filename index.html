@@ -1,142 +1,171 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Создать розыгрыш</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style>
-        :root { --bg: #1a1a1a; --text: #ffffff; --pink: #ff69b4; --pink-dark: #ff1493; --card-bg: #2a2a2a; }
-        body { background-color: var(--bg); color: var(--text); font-family: sans-serif; margin: 0; padding: 20px; box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; }
-        .step { display: none; flex-direction: column; flex: 1; }
-        .step.active { display: flex; }
-        h2 { font-size: 22px; margin-top: 0; text-align: center; color: var(--pink); }
-        p { text-align: center; color: #aaa; font-size: 14px; margin-bottom: 20px; }
-        .input-group { margin-bottom: 15px; }
-        label { display: block; font-size: 13px; color: #ccc; margin-bottom: 6px; }
-        input, select { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid #444; background-color: var(--card-bg); color: var(--text); font-size: 16px; box-sizing: border-box; outline: none; }
-        input:focus, select:focus { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
-        .btn-container { margin-top: auto; padding-top: 20px; }
-        button { background-color: var(--pink); color: #fff; border: none; border-radius: 12px; padding: 16px; font-size: 17px; font-weight: 600; width: 100%; cursor: pointer; }
-        button:active { background-color: var(--pink-dark); }
-        button:disabled { opacity: 0.5; cursor: not-allowed; }
-        .flex-row { display: flex; gap: 10px; }
-        .flex-row > div { flex: 1; }
-        .hidden { display: none; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Новый розыгрыш</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--a:#8b5cf6;--b:#ec4899;--bg:#0d0e15;--tx:#f3f4fa;--mu:#8e92a8;--sf:#171923;--ln:#262a38}
+:root[data-t=light]{--bg:#f3f4fa;--tx:#14151c;--mu:#6b7088;--sf:#fff;--ln:#e2e4ee}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,"SF Pro Display","Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 16px) 18px calc(env(safe-area-inset-bottom,0px) + 112px);overflow-x:hidden;transition:background .5s}
+.glow{position:fixed;inset:-25% -20% auto;height:60vh;background:radial-gradient(50% 50% at 50% 40%,color-mix(in srgb,var(--a) 34%,transparent),transparent 70%);pointer-events:none;transition:background .6s}
+main{position:relative;max-width:480px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+h1{font-size:32px;font-weight:800;letter-spacing:-.03em;background:linear-gradient(120deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sw{display:flex;gap:9px}
+.sw button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;background:linear-gradient(135deg,var(--c1),var(--c2));cursor:pointer;transition:transform .25s,border-color .25s}
+.sw button.on{border-color:var(--tx);transform:scale(1.2)}
+.lead{color:var(--mu);font-size:14px;margin-bottom:24px}
+.fld{margin-bottom:20px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 8px 4px}
+label small{font-weight:400;color:var(--mu)}
+.hint{font-size:13px;color:var(--mu);margin:7px 0 0 4px}
+input,textarea{width:100%;padding:15px 16px;border-radius:16px;border:1.5px solid var(--ln);background:var(--sf);color:var(--tx);font:inherit;outline:0;transition:border-color .25s,box-shadow .25s}
+input:focus,textarea:focus{border-color:var(--a);box-shadow:0 0 0 4px color-mix(in srgb,var(--a) 18%,transparent)}
+textarea{resize:none}
+.bad{animation:shake .4s;border-color:#ef4444!important}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.seg{--n:2;--i:0;position:relative;display:grid;grid-template-columns:repeat(var(--n),1fr);background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:4px}
+.th{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / var(--n));border-radius:12px;background:linear-gradient(120deg,var(--a),var(--b));transform:translateX(calc(var(--i) * 100%));transition:transform .45s cubic-bezier(.3,1.3,.5,1)}
+.seg button{position:relative;z-index:1;padding:11px 4px;border:0;background:none;color:var(--mu);font-family:inherit;font-weight:600;font-size:14px;transition:color .3s;cursor:pointer}
+.seg button.on{color:#fff}
+.rw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.3,.9,.3,1)}
+.rw.open{grid-template-rows:1fr}
+.rw>div{overflow:hidden}
+.rw .in{padding-top:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.step{display:flex;align-items:center;justify-content:space-between;background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:6px}
+.step button{width:44px;height:44px;border-radius:12px;border:0;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a);font-size:24px;font-weight:700;cursor:pointer;transition:transform .15s}
+.step button:active{transform:scale(.88)}
+.step b{font-size:22px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 13px;border-radius:30px;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a);font-weight:600;font-size:14px;animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
+.chip button{border:0;background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+@keyframes pop{from{transform:scale(.5);opacity:0}}
+.add{display:flex;gap:8px}
+.add button{flex:none;padding:0 18px;border:0;border-radius:16px;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a);font-family:inherit;font-weight:700;cursor:pointer}
+.pv{margin-top:28px}
+.pv h3{font-size:14px;color:var(--mu);font-weight:600;margin:0 0 10px 4px}
+.card{padding:16px;border-radius:20px;background:var(--sf);border:1px solid var(--ln);font-size:15px;line-height:1.5}
+.card p{margin-top:8px;word-break:break-word;white-space:pre-line}
+.card .btn{margin-top:14px;padding:11px;border-radius:12px;text-align:center;font-weight:700;color:#fff;background:linear-gradient(120deg,var(--a),var(--b))}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(transparent,var(--bg) 40%)}
+.go{display:block;width:100%;max-width:480px;margin:0 auto;padding:18px;border:0;border-radius:20px;font-family:inherit;font-weight:700;font-size:17px;color:#fff;background:linear-gradient(120deg,var(--a),var(--b));box-shadow:0 12px 30px -8px color-mix(in srgb,var(--a) 70%,transparent);transition:transform .2s,opacity .3s;cursor:pointer}
+.go:active{transform:scale(.97)}.go:disabled{opacity:.6}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translate(-50%,-140%);z-index:20;max-width:90%;padding:12px 18px;border-radius:14px;background:#ef4444;color:#fff;font-weight:600;font-size:14px;transition:transform .45s cubic-bezier(.3,1.3,.5,1)}
+.toast.on{transform:translate(-50%,0)}
+.done{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-content:center;text-align:center;gap:10px;padding:30px;opacity:0;pointer-events:none;transition:opacity .5s}
+.done.on{opacity:1;pointer-events:auto}
+.done svg{width:96px;height:96px;margin:0 auto 10px;stroke:#fff;fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.done .ring{width:120px;height:120px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:linear-gradient(135deg,var(--a),var(--b));transform:scale(0);transition:transform .7s cubic-bezier(.3,1.5,.5,1) .15s}
+.done.on .ring{transform:scale(1)}
+.done path{stroke-dasharray:40;stroke-dashoffset:40;transition:stroke-dashoffset .6s .7s}
+.done.on path{stroke-dashoffset:0}
+.done h2{font-size:26px;margin-top:14px}.done p{color:var(--mu)}
+.done .go{margin-top:20px;width:260px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
 </head>
 <body>
-    <div class="step active" id="step1">
-        <h2>Шаг 1. Канал</h2>
-        <p>Где будем проводить розыгрыш?</p>
-        <div class="input-group"><label>ID канала или @username</label><input type="text" id="channel" placeholder="@my_channel"></div>
-        <div class="btn-container"><button onclick="nextStep(2)">Далее</button></div>
-    </div>
-    <div class="step" id="step2">
-        <h2>Шаг 2. Приз</h2>
-        <p>Что разыгрываем?</p>
-        <div class="input-group"><label>Название приза</label><input type="text" id="prize" placeholder="Например: 3 Редо"></div>
-        <div class="input-group"><label>Тип розыгрыша</label><select id="type" onchange="toggleType()"><option value="random">🎲 Случайный выбор</option><option value="fast_click">⚡ Кто первый</option></select></div>
-        <div class="btn-container"><button onclick="nextStep(3)">Далее</button></div>
-    </div>
-    <div class="step" id="step3">
-        <h2>Шаг 3. Настройки</h2>
-        <p>Как завершится розыгрыш?</p>
-        <div id="randomSettings">
-            <div class="input-group"><label>Кол-во победителей</label><input type="number" id="winners" value="1" min="1"></div>
-            <div class="input-group"><label>Условие завершения</label><select id="endType" onchange="toggleEndType()"><option value="time">🕒 По времени</option><option value="participants">👥 По участникам</option><option value="both">🔥 И время, и участники</option></select></div>
-            <div class="flex-row" id="timeInputs"><div class="input-group"><label>Время (МСК)</label><input type="time" id="endTime"></div></div>
-            <div class="flex-row hidden" id="partInputs"><div class="input-group"><label>Кол-во участников</label><input type="number" id="targetPart" value="10" min="1"></div></div>
-        </div>
-        <div class="btn-container"><button onclick="nextStep(4)">Далее</button></div>
-    </div>
-    <div class="step" id="step4">
-        <h2>Шаг 4. Условия</h2>
-        <p>Обязательные каналы?</p>
-        <div class="input-group"><label>@username через запятую (или пусто)</label><input type="text" id="reqChannels" placeholder="@channel1, @channel2"></div>
-        <div class="btn-container"><button onclick="nextStep(5)">Далее</button></div>
-    </div>
-    <div class="step" id="step5">
-        <h2>Шаг 5. Текст</h2>
-        <p>Добавь описание</p>
-        <div class="input-group"><label>Текст поста</label><input type="text" id="postText" placeholder="Участвуйте и выигрывайте!"></div>
-        <div class="btn-container"><button id="submitBtn" onclick="submitForm()">🚀 Создать розыгрыш</button></div>
-    </div>
+<div class="glow"></div>
+<main>
+  <div class="top"><h1>Новый розыгрыш</h1><div class="sw" id="sw"></div></div>
+  <p class="lead">Заполните поля, бот опубликует пост в вашем канале.</p>
 
-    <script>
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-        
-        // Получаем ID из URL
-        const urlParams = new URLSearchParams(window.location.search);
-        const userId = urlParams.get('user_id');
-        
-        let currentStep = 1;
+  <div class="fld"><label for="ch">Канал для публикации</label><input id="ch" placeholder="@mychannel" autocapitalize="off" autocorrect="off"><p class="hint">Бот должен быть администратором канала.</p></div>
+  <div class="fld"><label for="pz">Что разыгрываем</label><input id="pz" placeholder="Например: 1000 ₽ или Telegram Premium"></div>
+  <div class="fld"><label for="tx">Текст поста <small>(необязательно)</small></label><textarea id="tx" rows="3" placeholder="Пара слов о розыгрыше"></textarea></div>
 
-        function nextStep(step) {
-            if (currentStep === 1 && !document.getElementById('channel').value) { tg.showAlert("Введи канал!"); return; }
-            if (currentStep === 2 && !document.getElementById('prize').value) { tg.showAlert("Введи приз!"); return; }
-            document.getElementById(`step${currentStep}`).classList.remove('active');
-            document.getElementById(`step${step}`).classList.add('active');
-            currentStep = step;
-            if (step === 3 && document.getElementById('type').value === 'fast_click') {
-                document.getElementById('randomSettings').style.display = 'none';
-                document.getElementById('step3').querySelector('p').innerText = "Фаст-клик не требует настроек.";
-            } else if (step === 3) { document.getElementById('randomSettings').style.display = 'block'; }
-        }
+  <div class="fld"><label>Как выбираем победителя</label>
+    <div class="seg" id="s1"><i class="th"></i><button data-v="random">Случайно</button><button data-v="fast_click">Кто первый</button></div>
+    <div class="rw open" id="rwWin"><div><div class="in"><div class="step"><button id="m">−</button><b><span id="wn">1</span> <small style="font-weight:500;color:var(--mu);font-size:14px" id="wl">победитель</small></b><button id="p">+</button></div></div></div></div>
+  </div>
 
-        function toggleType() {}
-        function toggleEndType() {
-            const endType = document.getElementById('endType').value;
-            document.getElementById('timeInputs').classList.toggle('hidden', endType === 'participants');
-            document.getElementById('partInputs').classList.toggle('hidden', endType === 'time');
-        }
+  <div class="fld"><label>Когда завершить</label>
+    <div class="seg" id="s2" style="--n:3"><i class="th"></i><button data-v="time">По времени</button><button data-v="participants">По числу</button><button data-v="both">Оба</button></div>
+    <div class="rw open" id="rwTm"><div><div class="in"><input id="tm" type="time"><p class="hint">Время по Москве. Если сегодня оно уже прошло, завершится завтра.</p></div></div></div>
+    <div class="rw" id="rwTp"><div><div class="in"><input id="tp" type="number" inputmode="numeric" min="2" placeholder="Сколько участников набрать"></div></div></div>
+  </div>
 
-        async function submitForm() {
-            const btn = document.getElementById('submitBtn');
-            btn.disabled = true; btn.innerText = "Отправка...";
+  <div class="fld"><label>Обязательные подписки <small>(необязательно)</small></label>
+    <div class="add"><input id="rc" placeholder="@channel" autocapitalize="off"><button id="ad">Добавить</button></div>
+    <div class="chips" id="chips"></div>
+    <p class="hint">Если подписки не нужны, оставьте пусто: участвовать смогут все.</p></div>
 
-            if (!userId) {
-                tg.showAlert("Ошибка: не удалось получить ваш ID. Попробуйте зайти через /start.");
-                btn.disabled = false; btn.innerText = "🚀 Создать розыгрыш";
-                return;
-            }
+  <div class="pv"><h3>Так будет выглядеть пост</h3>
+    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="btn">🎁 Участвовать</div></div></div>
+</main>
+<div class="bar"><button class="go" id="go">Опубликовать</button></div>
+<div class="toast" id="toast"></div>
+<div class="done" id="done"><div class="ring"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></div><h2>Розыгрыш опубликован</h2><p>Пост уже в вашем канале.</p><button class="go" id="ok">Готово</button></div>
 
-            const data = {
-                action: "create_giveaway",
-                user_id: userId,
-                channel: document.getElementById('channel').value,
-                prize: document.getElementById('prize').value,
-                type: document.getElementById('type').value,
-                winners: document.getElementById('winners').value,
-                endType: document.getElementById('endType').value,
-                endTime: document.getElementById('endTime').value,
-                targetPart: document.getElementById('targetPart').value,
-                reqChannels: document.getElementById('reqChannels').value,
-                postText: document.getElementById('postText').value
-            };
+<script>
+const THEMES=[['#8b5cf6','#ec4899'],['#38bdf8','#6366f1'],['#34d399','#22d3ee'],['#fb923c','#f43f5e'],['#fbbf24','#f97316'],['#f472b6','#a78bfa']];
+const tg=window.Telegram&&Telegram.WebApp,H=tg&&tg.HapticFeedback,$=id=>document.getElementById(id),root=document.documentElement;
+if(tg){tg.ready();tg.expand();}
+root.dataset.t=(tg&&tg.colorScheme)||'dark';
+const buzz=t=>{try{H&&H.impactOccurred(t||'light')}catch(e){}};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const UID=new URLSearchParams(location.search).get('user_id');
 
-            try {
-                const res = await fetch('/api/create_giveaway', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                
-                const result = await res.json();
-                
-                if (result.status === "ok") {
-                    tg.showAlert("✅ Розыгрыш успешно создан!");
-                    setTimeout(() => tg.close(), 2000);
-                } else {
-                    tg.showAlert("❌ Ошибка: " + result.message);
-                    btn.disabled = false; btn.innerText = "🚀 Создать розыгрыш";
-                }
-            } catch (e) {
-                tg.showAlert("❌ Ошибка сети: " + e.message);
-                btn.disabled = false; btn.innerText = "🚀 Создать розыгрыш";
-            }
-        }
-    </script>
+/* цвета */
+const sw=$('sw');
+function theme(i){root.style.setProperty('--a',THEMES[i][0]);root.style.setProperty('--b',THEMES[i][1]);[...sw.children].forEach((b,j)=>b.classList.toggle('on',j===i));ls.set('theme',i)}
+THEMES.forEach((c,i)=>{const b=document.createElement('button');b.style.cssText=`--c1:${c[0]};--c2:${c[1]}`;b.setAttribute('aria-label','Цвет '+(i+1));b.onclick=()=>{theme(i);buzz()};sw.appendChild(b)});
+theme(+ls.get('theme')||0);
+
+/* состояние */
+const S={type:'random',end:'time',win:1,chans:[]};
+function seg(el,cb){const bs=[...el.querySelectorAll('button')];el.style.setProperty('--n',bs.length);
+  bs.forEach((b,i)=>b.onclick=()=>{el.style.setProperty('--i',i);bs.forEach((x,j)=>x.classList.toggle('on',j===i));cb(b.dataset.v);buzz();draw()});
+  bs[0].classList.add('on')}
+seg($('s1'),v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random')});
+seg($('s2'),v=>{S.end=v;$('rwTm').classList.toggle('open',v!=='participants');$('rwTp').classList.toggle('open',v!=='time')});
+function plural(n){return n%10===1&&n%100!==11?'победитель':(n%10>1&&n%10<5&&(n%100<10||n%100>20))?'победителя':'победителей'}
+function win(d){S.win=Math.min(50,Math.max(1,S.win+d));$('wn').textContent=S.win;$('wl').textContent=plural(S.win);buzz();draw()}
+$('m').onclick=()=>win(-1);$('p').onclick=()=>win(1);
+
+/* подписки */
+function norm(v){v=v.trim().replace(/^https?:\/\/t\.me\//i,'').replace(/^t\.me\//i,'');if(!v)return'';return/^-?\d+$/.test(v)?v:'@'+v.replace(/^@/,'')}
+function addCh(){const v=norm($('rc').value);if(v&&!S.chans.includes(v)){S.chans.push(v);buzz()}$('rc').value='';chips();draw()}
+function chips(){$('chips').innerHTML=S.chans.map((c,i)=>`<span class="chip">${c}<button data-i="${i}" aria-label="Убрать">×</button></span>`).join('');
+  $('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.chans.splice(+b.dataset.i,1);chips();draw()})}
+$('ad').onclick=addCh;$('rc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addCh()}};
+
+/* превью */
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function draw(){
+  $('pt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
+  $('pp').innerHTML=esc($('pz').value.trim()||'…');
+  $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
+  $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+S.chans.join(', '):'';
+  $('pc').style.display=S.chans.length?'':'none';
+}
+['tx','pz'].forEach(i=>$(i).oninput=draw);draw();
+
+/* отправка */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);H&&H.notificationOccurred('error')}
+function bad(id,m){const e=$(id);e.classList.remove('bad');void e.offsetWidth;e.classList.add('bad');e.focus();toast(m)}
+$('go').onclick=async()=>{
+  const ch=norm($('ch').value),pz=$('pz').value.trim();
+  if(!ch)return bad('ch','Укажите канал для публикации');
+  if(!pz)return bad('pz','Укажите, что разыгрываем');
+  if(S.end!=='participants'&&!$('tm').value)return bad('tm','Укажите время завершения');
+  const tp=parseInt($('tp').value,10);
+  if(S.end!=='time'&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
+  const d={user_id:UID,channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:S.end==='participants'?'':$('tm').value,targetPart:S.end==='time'?null:tp,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!'};
+  const b=$('go');b.disabled=true;b.textContent='Публикуем…';buzz('medium');
+  try{
+    const r=await fetch('/api/create_giveaway',{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(d)});
+    const j=await r.json();
+    if(j.status==='ok'){H&&H.notificationOccurred('success');$('done').classList.add('on');return}
+    toast(j.message||'Не удалось опубликовать');
+  }catch(e){toast('Нет связи с сервером. Попробуйте ещё раз')}
+  b.disabled=false;b.textContent='Опубликовать';
+};
+$('ok').onclick=()=>tg?tg.close():location.reload();
+</script>
 </body>
 </html>
