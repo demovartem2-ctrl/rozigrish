@@ -20,23 +20,16 @@ import db
 
 # --- НАСТРОЙКИ ---
 TOKEN = os.getenv("BOT_TOKEN")
-
 logging.basicConfig(level=logging.INFO)
 
-# --- НАСТРОЙКА БОТА ДЛЯ FLASHGRAM ---
-# Создаем сессию, которая будет стучаться на твой сервер Flashgram
-# Отключаем проверку SSL (ssl=False), так как сертификат сервера, скорее всего, самоподписанный
-session = AiohttpSession(
-    api=TelegramAPIServer.from_base('https://31.76.29.36:8081'),
-    connector=aiohttp.TCPConnector(ssl=False)
-)
-
-bot = Bot(token=TOKEN, session=session)
+# Глобальная переменная для бота (инициализируется в main)
+bot: Bot = None
 dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
 
-# --- ВЕБ-СЕРВЕР ДЛЯ RENDER (чтобы не было ошибки No open ports) ---
+
+# --- ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def handle(request):
     return web.Response(text="Bot is running!")
 
@@ -222,7 +215,20 @@ async def pick_winner(message: Message):
 
 
 async def main():
+    global bot
+    
+    # Создаем сессию ВНУТРИ event loop
+    session = AiohttpSession(
+        api=TelegramAPIServer.from_base('https://31.76.29.36:8081'),
+        connector=aiohttp.TCPConnector(ssl=False)
+    )
+    
+    bot = Bot(token=TOKEN, session=session)
+
+    # Запускаем веб-сервер
     asyncio.create_task(start_web_server())
+    
+    # Запускаем бота
     await dp.start_polling(bot)
 
 
