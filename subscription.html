@@ -9,15 +9,10 @@
         body { background-color: #1a1a1a; color: #fff; font-family: sans-serif; padding: 20px; display: flex; flex-direction: column; height: 100vh; margin: 0; box-sizing: border-box;}
         h1 { color: #ff69b4; text-align: center; font-size: 24px;}
         p { text-align: center; color: #aaa; margin-bottom: 30px;}
-        .plan {
-            background: #2a2a2a; border: 2px solid #444; border-radius: 16px;
-            padding: 20px; margin-bottom: 15px; text-align: center; cursor: pointer; transition: 0.2s;
-        }
+        .plan { background: #2a2a2a; border: 2px solid #444; border-radius: 16px; padding: 20px; margin-bottom: 15px; text-align: center; cursor: pointer; transition: 0.2s; }
         .plan:active { border-color: #ff69b4; transform: scale(0.98); }
         .plan h2 { margin: 0 0 10px 0; color: #fff; font-size: 20px;}
         .plan .price { color: #ff69b4; font-size: 24px; font-weight: bold; }
-        .plan .stars { font-size: 14px; color: #aaa; }
-        .note { font-size: 12px; color: #666; text-align: center; margin-top: 20px;}
     </style>
 </head>
 <body>
@@ -26,48 +21,44 @@
     
     <div class="plan" onclick="buy('1day')">
         <h2>1 День</h2>
-        <div class="price">150 <span style="font-size:16px;">⭐</span></div>
+        <div class="price">150 ⭐</div>
     </div>
     <div class="plan" onclick="buy('7days')">
         <h2>7 Дней</h2>
-        <div class="price">500 <span style="font-size:16px;">⭐</span></div>
+        <div class="price">500 ⭐</div>
     </div>
     <div class="plan" onclick="buy('30days')">
         <h2>30 Дней</h2>
-        <div class="price">1500 <span style="font-size:16px;">⭐</span></div>
+        <div class="price">1500 ⭐</div>
     </div>
     <div class="plan" onclick="buy('forever')">
         <h2>Навсегда</h2>
-        <div class="price">3000 <span style="font-size:16px;">⭐</span></div>
+        <div class="price">3000 ⭐</div>
     </div>
-
-    <div class="note">Оплата проходит через Telegram Stars</div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
 
-        function buy(plan) {
-            // В реальном коде здесь отправляется запрос на сервер, чтобы создать инвойс
-            // Пока для теста просто показываем окно
-            tg.showAlert("Выбран тариф: " + plan + "\n(В разработке: оплата Stars)");
+        async function buy(plan) {
+            tg.showAlert("Оплата Stars в разработке. Подписка выдается автоматически для теста.");
             
-            // Если хочешь протестировать выдачу подписки напрямую (для админа),
-            // раскомментируй код ниже:
-            /*
-            fetch('/api/buy_sub', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({user_id: tg.initDataUnsafe?.user?.id, plan: plan})
-            }).then(r => r.json()).then(data => {
+            try {
+                const res = await fetch('/api/buy_sub', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ user_id: tg.initDataUnsafe?.user?.id, plan: plan })
+                });
+                const data = await res.json();
                 if (data.status === 'ok') {
-                    tg.showAlert("Подписка активирована!");
+                    tg.showAlert("✅ " + data.message);
                     setTimeout(() => tg.close(), 1500);
                 } else {
-                    tg.showAlert("Ошибка: " + data.message);
+                    tg.showAlert("❌ Ошибка: " + data.message);
                 }
-            });
-            */
+            } catch (e) {
+                tg.showAlert("❌ Ошибка сети: " + e.message);
+            }
         }
     </script>
 </body>
