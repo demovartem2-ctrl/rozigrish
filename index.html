@@ -67,7 +67,6 @@
         const tg = window.Telegram.WebApp;
         tg.expand();
         
-        // Получаем ID пользователя из URL
         const urlParams = new URLSearchParams(window.location.search);
         const userId = urlParams.get('user_id');
         
@@ -98,7 +97,7 @@
 
             const data = {
                 action: "create_giveaway",
-                user_id: userId, // Берем ID из URL
+                user_id: userId,
                 channel: document.getElementById('channel').value,
                 prize: document.getElementById('prize').value,
                 type: document.getElementById('type').value,
