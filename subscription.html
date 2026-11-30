@@ -19,35 +19,27 @@
     <h1>💎 Премиум подписка</h1>
     <p>Создавай неограниченное количество розыгрышей!</p>
     
-    <div class="plan" onclick="buy('1day')">
-        <h2>1 День</h2>
-        <div class="price">150 ⭐</div>
-    </div>
-    <div class="plan" onclick="buy('7days')">
-        <h2>7 Дней</h2>
-        <div class="price">500 ⭐</div>
-    </div>
-    <div class="plan" onclick="buy('30days')">
-        <h2>30 Дней</h2>
-        <div class="price">1500 ⭐</div>
-    </div>
-    <div class="plan" onclick="buy('forever')">
-        <h2>Навсегда</h2>
-        <div class="price">3000 ⭐</div>
-    </div>
+    <div class="plan" onclick="buy('1day')"><h2>1 День</h2><div class="price">150 ⭐</div></div>
+    <div class="plan" onclick="buy('7days')"><h2>7 Дней</h2><div class="price">500 ⭐</div></div>
+    <div class="plan" onclick="buy('30days')"><h2>30 Дней</h2><div class="price">1500 ⭐</div></div>
+    <div class="plan" onclick="buy('forever')"><h2>Навсегда</h2><div class="price">3000 ⭐</div></div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
+        
+        // Получаем ID пользователя из URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('user_id');
 
         async function buy(plan) {
-            tg.showAlert("Оплата Stars в разработке. Подписка выдается автоматически для теста.");
+            tg.showAlert("Эмуляция оплаты. Подписка выдается автоматически.");
             
             try {
                 const res = await fetch('/api/buy_sub', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ user_id: tg.initDataUnsafe?.user?.id, plan: plan })
+                    body: JSON.stringify({ user_id: userId, plan: plan })
                 });
                 const data = await res.json();
                 if (data.status === 'ok') {
