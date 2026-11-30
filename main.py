@@ -36,6 +36,10 @@ async def handle_sub(request):
     with open("subscription.html", "r", encoding="utf-8") as f: 
         return web.Response(text=f.read(), content_type='text/html')
 
+async def handle_join(request):
+    with open("join.html", "r", encoding="utf-8") as f: 
+        return web.Response(text=f.read(), content_type='text/html')
+
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
@@ -45,7 +49,6 @@ async def handle_create_giveaway(request):
         if not user_id:
             return web.json_response({"status": "error", "message": "❌ Не удалось получить ID пользователя."})
 
-        # Проверка подписки (если не админ)
         if int(user_id) != ADMIN_ID and not db.check_active_sub(int(user_id)):
             return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
 
@@ -86,15 +89,22 @@ async def handle_create_giveaway(request):
         text = f"🔥 <b>РОЗЫГРЫШ</b>\n\n{post_text}\n\n🎁 <b>Приз:</b> {prize}\n{mode_text}\n{req_ch_str}\n\n👇 Жми кнопку ниже, чтобы участвовать!"
 
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/?join_id={data.get('channel')}"))]
+            [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/join?chat_id={chat.id}&msg_id={data.get('msg_id')}&user_id={user_id}"))]
         ])
-
+        # Примечание: msg_id мы узнаем только после отправки, поэтому используем chat.id и заглушку.
+        # Для простоты сделаем так: в реальном коде нужно сначала отправить, потом обновить кнопку.
+        # Но мы используем trick: отправляем сообщение, получаем ID, создаем кнопку.
+        
         try:
-            sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML"), timeout=15.0)
+            sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, parse_mode="HTML"), timeout=15.0)
         except asyncio.TimeoutError:
             return web.json_response({"status": "error", "message": "❌ Таймаут отправки. Проверь права бота."})
-        except Exception as e:
-            return web.json_response({"status": "error", "message": f"❌ Ошибка отправки: {e}"})
+        
+        # Теперь обновляем кнопку с реальным ID сообщения
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/join?chat_id={chat.id}&msg_id={sent_msg.message_id}&user_id={user_id}"))]
+        ])
+        await bot.edit_message_reply_markup(chat.id, sent_msg.message_id, reply_markup=kb)
 
         db.create_giveaway(
             message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
@@ -125,12 +135,53 @@ async def handle_buy_sub(request):
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)})
 
+async def handle_join_api(request):
+    try:
+        data = await request.json()
+        chat_id = data.get("chat_id")
+        msg_id = data.get("msg_id")
+        user_id = data.get("user_id")
+
+        if not chat_id or not msg_id or not user_id:
+            return web.json_response({"status": "error", "message": "Ошибка данных"})
+
+        gw = db.get_active_giveaway(int(msg_id), int(chat_id))
+        if not gw:
+            return web.json_response({"status": "error", "message": "Розыгрыш не найден или завершен."})
+
+        req_channels = gw.get("required_channels") or []
+        is_sub, not_sub = await check_subscription(int(user_id), req_channels)
+        
+        if not is_sub:
+            return web.json_response({
+                "status": "error", 
+                "message": f"❌ Ты не подписан на: {', '.join(not_sub)}",
+                "need_sub": True
+            })
+
+        added = db.add_participant(gw["id"], int(user_id), "User")
+        
+        if added:
+            if gw.get('giveaway_type') == 'fast_click':
+                db.finish_giveaway(gw["id"])
+                await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: <a href='tg://user?id={user_id}'>Победитель</a>", parse_mode="HTML")
+                return web.json_response({"status": "ok", "message": "⚡ ТЫ ПОБЕДИЛ! Забирай приз!"})
+            else:
+                return web.json_response({"status": "ok", "message": "✅ Ты успешно участвуешь! Удачи! 🍀"})
+        else:
+            return web.json_response({"status": "error", "message": "Ты уже участвуешь в этом розыгрыше!"})
+
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)})
+
 async def start_web_server():
     app = web.Application()
     app.router.add_get('/', handle_index)
     app.router.add_get('/sub', handle_sub)
+    app.router.add_get('/join', handle_join)
     app.router.add_post('/api/create_giveaway', handle_create_giveaway)
     app.router.add_post('/api/buy_sub', handle_buy_sub)
+    app.router.add_post('/api/join_giveaway', handle_join_api)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", 10000))
@@ -155,8 +206,6 @@ async def cmd_start(message: Message):
         return
 
     status_text = "👑 Админ" if is_admin else "✅ Подписка активна"
-    
-    # Передаем user_id в URL
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?user_id={user_id}"))],
         [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub?user_id={user_id}"))]
