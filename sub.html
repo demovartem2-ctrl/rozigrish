@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Тариф</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--a:#8b5cf6;--b:#ec4899;--bg:#0d0e15;--tx:#f3f4fa;--mu:#8e92a8;--sf:#171923;--ln:#262a38}
+:root[data-t=light]{--bg:#f3f4fa;--tx:#14151c;--mu:#6b7088;--sf:#fff;--ln:#e2e4ee}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,"SF Pro Display","Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 16px) 18px calc(env(safe-area-inset-bottom,0px) + 112px);overflow-x:hidden;transition:background .5s}
+.glow{position:fixed;inset:-25% -20% auto;height:65vh;background:radial-gradient(50% 50% at 50% 40%,color-mix(in srgb,var(--a) 38%,transparent),transparent 70%);pointer-events:none;transition:background .6s}
+main{position:relative;max-width:480px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center}
+.pill{padding:7px 13px;border-radius:30px;font-size:13px;font-weight:600;background:var(--sf);border:1px solid var(--ln);color:var(--mu);transition:all .4s}
+.pill.on{background:color-mix(in srgb,#22c55e 18%,transparent);border-color:transparent;color:#22c55e}
+.sw{display:flex;gap:9px}
+.sw button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;background:linear-gradient(135deg,var(--c1),var(--c2));cursor:pointer;transition:transform .25s,border-color .25s}
+.sw button.on{border-color:var(--tx);transform:scale(1.2)}
+.hero{text-align:center;margin:30px 0 22px}
+.hero small{color:var(--mu);font-size:14px}
+.price{font-size:76px;line-height:1;font-weight:800;letter-spacing:-.04em;margin:6px 0;background:linear-gradient(120deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.price span{font-size:40px;margin-left:4px;-webkit-text-fill-color:initial}
+.hero p{color:var(--mu);font-size:14px}
+.plans{display:grid;gap:10px}
+.pl{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 18px;border-radius:20px;border:1.5px solid var(--ln);background:var(--sf);color:var(--tx);font-family:inherit;cursor:pointer;position:relative;transition:transform .35s cubic-bezier(.3,1.4,.5,1),border-color .3s,box-shadow .3s}
+.pl.on{border-color:var(--a);transform:scale(1.025);box-shadow:0 12px 30px -14px color-mix(in srgb,var(--a) 80%,transparent)}
+.pl .rd{width:24px;height:24px;border-radius:50%;border:2px solid var(--ln);flex:none;display:grid;place-items:center;transition:all .3s}
+.pl.on .rd{border-color:var(--a);background:var(--a)}
+.pl .rd i{width:8px;height:8px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.pl.on .rd i{transform:scale(1)}
+.pl b{display:block;font-size:17px}.pl em{font-style:normal;font-size:13px;color:var(--mu)}
+.pl .pr{margin-left:auto;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
+.tag{position:absolute;top:-9px;right:16px;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(120deg,var(--a),var(--b))}
+.feat{margin:26px 4px 0;display:grid;gap:10px;color:var(--mu);font-size:14px}
+.feat div{display:flex;gap:10px;align-items:center}
+.feat i{flex:none;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--a) 18%,transparent);color:var(--a);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:800}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(transparent,var(--bg) 40%)}
+.go{display:block;width:100%;max-width:480px;margin:0 auto;padding:18px;border:0;border-radius:20px;font-family:inherit;font-weight:700;font-size:17px;color:#fff;background:linear-gradient(120deg,var(--a),var(--b));box-shadow:0 12px 30px -8px color-mix(in srgb,var(--a) 70%,transparent);transition:transform .2s,opacity .3s;cursor:pointer}
+.go:active{transform:scale(.97)}.go:disabled{opacity:.6}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translate(-50%,-140%);z-index:20;max-width:90%;padding:12px 18px;border-radius:14px;background:#ef4444;color:#fff;font-weight:600;font-size:14px;transition:transform .45s cubic-bezier(.3,1.3,.5,1)}
+.toast.on{transform:translate(-50%,0)}
+.cf{position:fixed;top:40%;left:50%;width:9px;height:14px;border-radius:2px;z-index:9;pointer-events:none;animation:cf 1.6s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes cf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<main>
+  <div class="top"><span class="pill" id="st">Проверяем…</span><div class="sw" id="sw"></div></div>
+  <section class="hero"><small>Тариф для создания розыгрышей</small><div class="price"><b id="pr">500</b><span>⭐</span></div><p id="pd">Оплата звёздами Telegram</p></section>
+  <div class="plans" id="plans"></div>
+  <div class="feat">
+    <div><i>✓</i>Публикация розыгрышей в ваших каналах</div>
+    <div><i>✓</i>Проверка подписок на каналы-спонсоры</div>
+    <div><i>✓</i>Автоматический выбор победителей</div>
+  </div>
+</main>
+<div class="bar"><button class="go" id="pay">Оплатить</button></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const THEMES=[['#8b5cf6','#ec4899'],['#38bdf8','#6366f1'],['#34d399','#22d3ee'],['#fb923c','#f43f5e'],['#fbbf24','#f97316'],['#f472b6','#a78bfa']];
+const PLANS=[{id:'1day',t:'1 день',s:150,n:'Чтобы попробовать'},{id:'7days',t:'7 дней',s:500,n:'≈ 71 ⭐ в день'},{id:'30days',t:'30 дней',s:1500,n:'≈ 50 ⭐ в день',tag:'Выгодно'},{id:'forever',t:'Навсегда',s:3000,n:'Платите один раз'}];
+const tg=window.Telegram&&Telegram.WebApp,H=tg&&tg.HapticFeedback,$=id=>document.getElementById(id),root=document.documentElement;
+if(tg){tg.ready();tg.expand();}
+root.dataset.t=(tg&&tg.colorScheme)||'dark';
+const buzz=t=>{try{H&&H.impactOccurred(t||'light')}catch(e){}};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);H&&H.notificationOccurred('error')}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:body?JSON.stringify(body):undefined});return r.json()}
+
+/* цвета */
+const sw=$('sw');
+function theme(i){root.style.setProperty('--a',THEMES[i][0]);root.style.setProperty('--b',THEMES[i][1]);[...sw.children].forEach((b,j)=>b.classList.toggle('on',j===i));ls.set('theme',i)}
+THEMES.forEach((c,i)=>{const b=document.createElement('button');b.style.cssText=`--c1:${c[0]};--c2:${c[1]}`;b.setAttribute('aria-label','Цвет '+(i+1));b.onclick=()=>{theme(i);buzz()};sw.appendChild(b)});
+theme(+ls.get('theme')||0);
+
+/* тарифы */
+let sel=1,shown=PLANS[1].s;
+$('plans').innerHTML=PLANS.map((p,i)=>`<button class="pl" data-i="${i}">${p.tag?`<span class="tag">${p.tag}</span>`:''}<span class="rd"><i></i></span><span><b>${p.t}</b><em>${p.n}</em></span><span class="pr">${p.s} ⭐</span></button>`).join('');
+function count(to){const from=shown,t0=performance.now();shown=to;(function f(t){const k=Math.min(1,(t-t0)/450),e=1-Math.pow(1-k,3);$('pr').textContent=Math.round(from+(to-from)*e);if(k<1)requestAnimationFrame(f)})(t0)}
+function pick(i){sel=i;[...document.querySelectorAll('.pl')].forEach((b,j)=>b.classList.toggle('on',j===i));count(PLANS[i].s);$('pay').textContent='Оплатить '+PLANS[i].s+' ⭐'}
+document.querySelectorAll('.pl').forEach(b=>b.onclick=()=>{pick(+b.dataset.i);buzz()});
+pick(1);$('pr').textContent=PLANS[1].s;
+
+/* статус */
+let until=null;
+function fmt(s){if(s.admin)return'Вы админ, тариф не нужен';if(!s.active)return'Подписки нет';const d=new Date(s.until);return d.getFullYear()>2100?'Подписка: навсегда':'Активна до '+d.toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'})}
+async function status(){try{const s=await api('/api/sub_status');until=s.until;$('st').textContent=fmt(s);$('st').classList.toggle('on',s.active);return s}catch(e){$('st').textContent='Откройте в Telegram';return null}}
+status();
+
+function confetti(){for(let i=0;i<36;i++){const e=document.createElement('i');e.className='cf';const a=Math.random()*6.28,r=90+Math.random()*190;e.style.cssText=`background:${i%2?'var(--a)':'var(--b)'};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+120}px;--r:${Math.random()*720}deg`;document.body.appendChild(e);setTimeout(()=>e.remove(),1700)}}
+
+/* оплата */
+const btn=$('pay');
+function reset(){btn.disabled=false;btn.textContent='Оплатить '+PLANS[sel].s+' ⭐'}
+btn.onclick=async()=>{
+  if(btn.dataset.done){return tg?tg.close():location.reload()}
+  if(!tg||!tg.openInvoice||!tg.initData)return toast('Откройте приложение через бота в Telegram');
+  btn.disabled=true;btn.textContent='Открываем оплату…';buzz('medium');
+  let j;try{j=await api('/api/invoice',{plan:PLANS[sel].id})}catch(e){j={ok:false}}
+  if(!j.ok){toast(j.message||'Не удалось создать счёт');return reset()}
+  const prev=until;
+  tg.openInvoice(j.link,async st=>{
+    if(st!=='paid')return reset();
+    btn.textContent='Активируем подписку…';
+    let s=null;for(let i=0;i<15;i++){await sleep(1000);s=await status();if(s&&s.active&&s.until!==prev)break}
+    H&&H.notificationOccurred('success');confetti();
+    btn.disabled=false;btn.dataset.done=1;btn.textContent='Готово, вернуться в бота';
+  });
+};
+</script>
+</body>
+</html>
