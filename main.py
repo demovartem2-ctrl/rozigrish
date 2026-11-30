@@ -30,19 +30,16 @@ dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
 
-# --- ВЕБ-СЕРВЕР ---
+# --- ВЕБ-СЕРВЕР (Для Mini App создания) ---
 async def handle_index(request):
     with open("index.html", "r", encoding="utf-8") as f: 
-        return web.Response(text=f.read(), content_type='text/html')
-
-async def handle_sub(request):
-    with open("subscription.html", "r", encoding="utf-8") as f: 
         return web.Response(text=f.read(), content_type='text/html')
 
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
         user_id = data.get("user_id")
+        
         if not user_id:
             return web.json_response({"status": "error", "message": "❌ Ошибка ID пользователя."})
 
@@ -105,59 +102,86 @@ async def handle_create_giveaway(request):
         logger.error(f"Критическая ошибка API: {e}")
         return web.json_response({"status": "error", "message": str(e)})
 
-# --- API ДЛЯ СОЗДАНИЯ СЧЁТА (вызывается из subscription.html) ---
-async def handle_create_invoice(request):
-    try:
-        data = await request.json()
-        user_id = int(data.get("user_id"))
-        plan = data.get("plan")
-        
-        plans = {
-            "1day": {"days": 1, "stars": 150, "title": "Подписка на 1 день"},
-            "7days": {"days": 7, "stars": 500, "title": "Подписка на 7 дней"},
-            "30days": {"days": 30, "stars": 1500, "title": "Подписка на 30 дней"},
-            "forever": {"days": 36500, "stars": 3000, "title": "Подписка навсегда"}
-        }
-        p = plans.get(plan)
-        if not p:
-            return web.json_response({"status": "error", "message": "Неверный тариф"})
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get('/', handle_index)
+    app.router.add_post('/api/create_giveaway', handle_create_giveaway)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, '0.0.0.0', port)
+    await site.start()
+    logger.info(f"Web server started on port {port}")
 
-        # Создаем ссылку на инвойс через Telegram API
-        # Для Stars: currency="XTR", provider_token=""
-        invoice_link = await bot.create_invoice_link(
+# --- ОПЛАТА В ЧАТЕ (Telegram Stars) ---
+
+@router.message(Command("sub"))
+async def cmd_sub(message: Message):
+    await message.answer(
+        "💎 <b>Выберите тариф подписки:</b>\n\n"
+        "1 день — 150 ⭐\n"
+        "7 дней — 500 ⭐\n"
+        "30 дней — 1500 ⭐\n"
+        "Навсегда — 3000 ⭐",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="1 день (150 ⭐)", callback_data="buy_sub_1day")],
+            [InlineKeyboardButton(text="7 дней (500 ⭐)", callback_data="buy_sub_7days")],
+            [InlineKeyboardButton(text="30 дней (1500 ⭐)", callback_data="buy_sub_30days")],
+            [InlineKeyboardButton(text="Навсегда (3000 ⭐)", callback_data="buy_sub_forever")]
+        ])
+    )
+
+@router.callback_query(F.data.startswith("buy_sub_"))
+async def process_buy_sub(callback: CallbackQuery):
+    plan = callback.data.replace("buy_sub_", "")
+    
+    plans = {
+        "1day": {"days": 1, "stars": 150, "title": "Подписка на 1 день"},
+        "7days": {"days": 7, "stars": 500, "title": "Подписка на 7 дней"},
+        "30days": {"days": 30, "stars": 1500, "title": "Подписка на 30 дней"},
+        "forever": {"days": 36500, "stars": 3000, "title": "Подписка навсегда"}
+    }
+    p = plans.get(plan)
+    if not p:
+        await callback.answer("Неверный тариф", show_alert=True)
+        return
+
+    # Отправляем счет прямо в чат
+    try:
+        await bot.send_invoice(
+            chat_id=callback.from_user.id,
             title=p["title"],
             description=f"Доступ к созданию розыгрышей на {p['days']} дней",
-            payload=f"sub_{user_id}_{plan}",
+            payload=f"sub_{callback.from_user.id}_{plan}",
+            provider_token="",  # Для Stars оставляем пустым
             currency="XTR",
             prices=[LabeledPrice(label=p["title"], amount=p["stars"])],
-            provider_token=""  # Для Stars оставляем пустым
+            start_parameter="sub_payment"
         )
-        return web.json_response({"status": "ok", "invoice_link": invoice_link})
+        await callback.answer()
     except Exception as e:
-        logger.error(f"Ошибка создания инвойса: {e}")
-        return web.json_response({"status": "error", "message": str(e)})
+        logger.error(f"Ошибка отправки инвойса: {e}")
+        await callback.answer(f"Ошибка: {e}", show_alert=True)
 
-# --- ОБРАБОТЧИКИ ПЛАТЕЖЕЙ TELEGRAM STARS ---
+# Обработка подтверждения перед оплатой (обязательно)
 @router.pre_checkout_query()
 async def on_pre_checkout(query: PreCheckoutQuery):
-    # Отвечаем быстро (в течение 10 секунд)
     await query.answer(ok=True)
 
+# Обработка успешной оплаты
 @router.message(F.successful_payment)
 async def on_successful_payment(message: Message):
     sp = message.successful_payment
     payload = sp.invoice_payload  # "sub_USERID_PLAN"
-    user_id = message.from_user.id
-    
-    # Парсим payload: sub_123456789_7days
     parts = payload.split("_")
+    
     if len(parts) >= 3 and parts[0] == "sub":
         plan = parts[2]
         plans = {"1day": 1, "7days": 7, "30days": 30, "forever": 36500}
         days = plans.get(plan, 1)
         until = datetime.now(pytz.utc) + timedelta(days=days)
         
-        db.set_subscription(user_id, until.isoformat())
+        db.set_subscription(message.from_user.id, until.isoformat())
         await message.answer(f"✅ Оплата получена! Подписка активирована до {until.strftime('%Y-%m-%d')}.")
     else:
         await message.answer("✅ Оплата получена, но не удалось определить тариф.")
@@ -211,9 +235,9 @@ async def cmd_start(message: Message):
     
     if not has_sub and not is_admin:
         await message.answer(
-            "❌ У вас нет подписки.",
+            "❌ У вас нет подписки.\nКупите её: /sub",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub?user_id={user_id}"))]
+                [InlineKeyboardButton(text="💎 Купить подписку", callback_data="show_sub_menu")]
             ])
         )
         return
@@ -221,21 +245,13 @@ async def cmd_start(message: Message):
     await message.answer(f"👋 Привет! Статус: {'👑 Админ' if is_admin else '✅ Подписка'}", 
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                              [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?user_id={user_id}"))],
-                             [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub?user_id={user_id}"))]
+                             [InlineKeyboardButton(text="💎 Моя подписка", callback_data="show_sub_menu")]
                          ]))
 
-async def start_web_server():
-    app = web.Application()
-    app.router.add_get('/', handle_index)
-    app.router.add_get('/sub', handle_sub)
-    app.router.add_post('/api/create_giveaway', handle_create_giveaway)
-    app.router.add_post('/api/create_invoice', handle_create_invoice)
-    runner = web.AppRunner(app)
-    await runner.setup()
-    port = int(os.getenv("PORT", 10000))
-    site = web.TCPSite(runner, '0.0.0.0', port)
-    await site.start()
-    logger.info(f"Web server started on port {port}")
+@router.callback_query(F.data == "show_sub_menu")
+async def show_sub_menu(callback: CallbackQuery):
+    await cmd_sub(callback.message)
+    await callback.answer()
 
 async def main():
     global bot
