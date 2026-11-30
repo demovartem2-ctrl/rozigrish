@@ -52,9 +52,9 @@ main{position:relative;z-index:1;max-width:480px;margin:0 auto}
 .t.ok a{opacity:0;pointer-events:none}
 .t.chk .ic{animation:pulse .9s infinite}
 @keyframes pulse{50%{opacity:.4}}
-.chk-btn{width:100%;padding:15px;border:0;border-top:1px solid var(--ln);background:none;color:var(--a);font:600 15px inherit;cursor:pointer}
+.chk-btn{width:100%;padding:15px;border:0;border-top:1px solid var(--ln);background:none;color:var(--a);font-family:inherit;font-weight:600;font-size:15px;cursor:pointer}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(transparent,var(--bg) 40%)}
-.go-btn{display:block;width:100%;max-width:480px;margin:0 auto;padding:18px;border:0;border-radius:20px;font:700 17px inherit;color:#fff;background:linear-gradient(120deg,var(--a),var(--b));box-shadow:0 12px 30px -8px color-mix(in srgb,var(--a) 70%,transparent);transition:transform .2s,opacity .3s,filter .3s;cursor:pointer}
+.go-btn{display:block;width:100%;max-width:480px;margin:0 auto;padding:18px;border:0;border-radius:20px;font-family:inherit;font-weight:700;font-size:17px;color:#fff;background:linear-gradient(120deg,var(--a),var(--b));box-shadow:0 12px 30px -8px color-mix(in srgb,var(--a) 70%,transparent);transition:transform .2s,opacity .3s,filter .3s;cursor:pointer}
 .go-btn:active{transform:scale(.97)}
 .go-btn:disabled{opacity:.45;filter:saturate(.4);box-shadow:none;cursor:default}
 .ticket{text-align:center;margin-top:8px;height:0;opacity:0;overflow:hidden;transition:all .6s cubic-bezier(.2,.9,.3,1.2)}
@@ -113,7 +113,7 @@ async function api(path, body) {
   const r = await fetch(API + path + '?g=' + encodeURIComponent(GID || ''), { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Init-Data': (tg && tg.initData) || '' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error(r.status); return r.json();
 }
-const DEMO = { title: 'Большой розыгрыш', prize: 'iPhone 17 Pro', ends_at: new Date(Date.now() + 3 * 864e5).toISOString(), participants: 1284, joined: false, ticket: null,
+const DEMO = { title: 'Розыгрыш', prize: 'Ваш приз', ends_at: new Date(Date.now() + 3 * 864e5).toISOString(), participants: 1284, joined: false, ticket: null,
   channels: [{ id: 'a', title: 'Основной канал', url: 'https://t.me/telegram' }, { id: 'b', title: 'Канал партнёра', url: 'https://t.me/durov' }] };
 
 /* Интерфейс */
@@ -121,6 +121,7 @@ const ICON = '<svg viewBox="0 0 24 24"><path d="M21 4 3 11l6 2m12-9-4 16-6-7m10-
 const OK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', NO = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const subs = {};
 function renderList() {
+  document.querySelector('.tasks').style.display = state.channels.length ? '' : 'none';
   $('list').innerHTML = state.channels.map(c => { const s = subs[c.id]; const cls = s === true ? 'ok' : s === false ? 'no' : s === 'wait' ? 'chk' : '';
     return `<div class="t ${cls}"><div class="ic">${s === true ? OK : s === false ? NO : ICON}</div><p>${c.title}<small>${s === true ? 'Подписка подтверждена' : s === false ? 'Подписки нет' : 'Нужна подписка'}</small></p><a href="${c.url}" data-u="${c.url}">Открыть</a></div>`; }).join('');
   $('list').querySelectorAll('a').forEach(a => a.onclick = e => { e.preventDefault(); buzz(); const u = a.dataset.u; tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); });
