@@ -217,10 +217,10 @@ async def pick_winner(message: Message):
 async def main():
     global bot
     
-    # Создаем сессию ВНУТРИ event loop
+    # Создаем сессию ВНУТРИ event loop. 
+    # Убрали неподдерживаемый аргумент connector.
     session = AiohttpSession(
-        api=TelegramAPIServer.from_base('https://31.76.29.36:8081'),
-        connector=aiohttp.TCPConnector(ssl=False)
+        api=TelegramAPIServer.from_base('https://31.76.29.36:8081')
     )
     
     bot = Bot(token=TOKEN, session=session)
