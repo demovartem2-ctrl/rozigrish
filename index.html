@@ -67,6 +67,7 @@
         const tg = window.Telegram.WebApp;
         tg.expand();
         
+        // Получаем ID из URL
         const urlParams = new URLSearchParams(window.location.search);
         const userId = urlParams.get('user_id');
         
@@ -94,6 +95,12 @@
         async function submitForm() {
             const btn = document.getElementById('submitBtn');
             btn.disabled = true; btn.innerText = "Отправка...";
+
+            if (!userId) {
+                tg.showAlert("Ошибка: не удалось получить ваш ID. Попробуйте зайти через /start.");
+                btn.disabled = false; btn.innerText = "🚀 Создать розыгрыш";
+                return;
+            }
 
             const data = {
                 action: "create_giveaway",
