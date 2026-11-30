@@ -46,10 +46,28 @@
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
-        
-        async function buy(plan) {
-            tg.showAlert("Оплата через Stars в разработке... Выбран тариф: " + plan);
-            // Здесь будет вызов API для инвойса
+
+        function buy(plan) {
+            // В реальном коде здесь отправляется запрос на сервер, чтобы создать инвойс
+            // Пока для теста просто показываем окно
+            tg.showAlert("Выбран тариф: " + plan + "\n(В разработке: оплата Stars)");
+            
+            // Если хочешь протестировать выдачу подписки напрямую (для админа),
+            // раскомментируй код ниже:
+            /*
+            fetch('/api/buy_sub', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({user_id: tg.initDataUnsafe?.user?.id, plan: plan})
+            }).then(r => r.json()).then(data => {
+                if (data.status === 'ok') {
+                    tg.showAlert("Подписка активирована!");
+                    setTimeout(() => tg.close(), 1500);
+                } else {
+                    tg.showAlert("Ошибка: " + data.message);
+                }
+            });
+            */
         }
     </script>
 </body>
