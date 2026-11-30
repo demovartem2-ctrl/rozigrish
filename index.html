@@ -3,111 +3,224 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Создать розыгрыш</title>
+    <title>Создание розыгрыша</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
+        :root {
+            --bg: var(--tg-theme-bg-color, #1c1c1e);
+            --text: var(--tg-theme-text-color, #ffffff);
+            --hint: var(--tg-theme-hint-color, #8e8e93);
+            --accent: var(--tg-theme-button-color, #007aff);
+            --accent-text: var(--tg-theme-button-text-color, #ffffff);
+            --card-bg: var(--tg-theme-secondary-bg-color, #2c2c2e);
+        }
         body {
-            background-color: var(--tg-theme-bg-color, #1c1c1e);
-            color: var(--tg-theme-text-color, #ffffff);
+            background-color: var(--bg);
+            color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
             padding: 20px;
             box-sizing: border-box;
-            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
         }
-        .card {
-            background-color: var(--tg-theme-secondary-bg-color, #2c2c2e);
-            border-radius: 16px;
-            padding: 20px;
-            margin-bottom: 15px;
-        }
-        h1 { font-size: 22px; margin-top: 0; text-align: center; }
-        label { display: block; font-size: 14px; opacity: 0.7; margin-bottom: 5px; margin-top: 15px; }
+        .step { display: none; flex-direction: column; flex: 1; }
+        .step.active { display: flex; }
+        
+        h2 { font-size: 22px; margin-top: 0; text-align: center; }
+        p { text-align: center; color: var(--hint); font-size: 14px; margin-bottom: 20px; }
+        
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 13px; color: var(--hint); margin-bottom: 6px; }
         input, select {
             width: 100%;
-            padding: 12px;
-            border-radius: 8px;
-            border: 1px solid var(--tg-theme-hint-color, #444);
-            background-color: var(--tg-theme-bg-color, #1c1c1e);
-            color: var(--tg-theme-text-color, #fff);
-            box-sizing: border-box;
-            font-size: 16px;
-        }
-        button {
-            background-color: var(--tg-theme-button-color, #007aff);
-            color: var(--tg-theme-button-text-color, #fff);
+            padding: 14px;
+            border-radius: 12px;
             border: none;
-            border-radius: 10px;
-            padding: 15px;
-            font-size: 18px;
-            font-weight: bold;
-            width: 100%;
-            margin-top: 20px;
-            cursor: pointer;
+            background-color: var(--card-bg);
+            color: var(--text);
+            font-size: 16px;
+            box-sizing: border-box;
+            outline: none;
         }
-        button:active { opacity: 0.7; }
-        .hidden { display: none; }
+        input:focus, select:focus { box-shadow: 0 0 0 2px var(--accent); }
+        
+        .btn-container { margin-top: auto; padding-top: 20px; }
+        button {
+            background-color: var(--accent);
+            color: var(--accent-text);
+            border: none;
+            border-radius: 12px;
+            padding: 16px;
+            font-size: 17px;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.8; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        
         .flex-row { display: flex; gap: 10px; }
         .flex-row > div { flex: 1; }
+        .hidden { display: none; }
+        
+        .progress-bar {
+            height: 4px;
+            background-color: var(--card-bg);
+            border-radius: 2px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background-color: var(--accent);
+            width: 20%;
+            transition: width 0.3s ease;
+        }
     </style>
 </head>
 <body>
-    <h1>🎉 Новый Розыгрыш</h1>
-    
-    <div class="card">
-        <label>Канал (ID или @username)</label>
-        <input type="text" id="channel" placeholder="@my_channel">
-        
-        <label>Приз</label>
-        <input type="text" id="prize" placeholder="Например: 3 Редо">
-        
-        <label>Тип розыгрыша</label>
-        <select id="type" onchange="toggleType()">
-            <option value="random">🎲 Случайный выбор</option>
-            <option value="fast_click">⚡ Кто первый (Фаст-клик)</option>
-        </select>
-        
-        <div id="randomSettings">
-            <label>Кол-во победителей</label>
-            <input type="number" id="winners" value="1" min="1">
-            
-            <label>Условие завершения</label>
-            <select id="endType">
-                <option value="time">🕒 По времени</option>
-                <option value="participants">👥 По участникам</option>
-                <option value="both">🔥 И время, и участники</option>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+
+    <!-- Шаг 1: Канал -->
+    <div class="step active" id="step1">
+        <h2>Шаг 1. Канал</h2>
+        <p>Где будем проводить розыгрыш?</p>
+        <div class="input-group">
+            <label>ID канала или @username</label>
+            <input type="text" id="channel" placeholder="@my_channel">
+        </div>
+        <div class="btn-container">
+            <button onclick="nextStep(2)">Далее</button>
+        </div>
+    </div>
+
+    <!-- Шаг 2: Приз и Тип -->
+    <div class="step" id="step2">
+        <h2>Шаг 2. Приз</h2>
+        <p>Что разыгрываем?</p>
+        <div class="input-group">
+            <label>Название приза</label>
+            <input type="text" id="prize" placeholder="Например: 3 Редо">
+        </div>
+        <div class="input-group">
+            <label>Тип розыгрыша</label>
+            <select id="type" onchange="toggleType()">
+                <option value="random">🎲 Случайный выбор</option>
+                <option value="fast_click">⚡ Кто первый (Фаст-клик)</option>
             </select>
-            
-            <div id="timeInput" class="flex-row" style="margin-top:10px;">
-                <div>
+        </div>
+        <div class="btn-container">
+            <button onclick="nextStep(3)">Далее</button>
+        </div>
+    </div>
+
+    <!-- Шаг 3: Настройки рандома (только для случайного) -->
+    <div class="step" id="step3">
+        <h2>Шаг 3. Настройки</h2>
+        <p>Как завершится розыгрыш?</p>
+        <div id="randomSettings">
+            <div class="input-group">
+                <label>Кол-во победителей</label>
+                <input type="number" id="winners" value="1" min="1">
+            </div>
+            <div class="input-group">
+                <label>Условие завершения</label>
+                <select id="endType" onchange="toggleEndType()">
+                    <option value="time">🕒 По времени (МСК)</option>
+                    <option value="participants">👥 По участникам</option>
+                    <option value="both">🔥 И время, и участники</option>
+                </select>
+            </div>
+            <div class="flex-row" id="timeInputs">
+                <div class="input-group">
                     <label>Время (МСК)</label>
                     <input type="time" id="endTime">
                 </div>
-                <div id="partInput" class="hidden">
+            </div>
+            <div class="flex-row hidden" id="partInputs">
+                <div class="input-group">
                     <label>Кол-во участников</label>
                     <input type="number" id="targetPart" value="10" min="1">
                 </div>
             </div>
         </div>
-        
-        <label>Обязательные каналы (через запятую)</label>
-        <input type="text" id="reqChannels" placeholder="@channel1, @channel2 (или оставь пустым)">
-        
-        <label>Текст поста</label>
-        <input type="text" id="postText" placeholder="Описание розыгрыша...">
+        <div class="btn-container">
+            <button onclick="nextStep(4)">Далее</button>
+        </div>
     </div>
 
-    <button onclick="submitForm()">Создать розыгрыш</button>
+    <!-- Шаг 4: Условия подписки -->
+    <div class="step" id="step4">
+        <h2>Шаг 4. Условия</h2>
+        <p>Обязательные каналы для подписки?</p>
+        <div class="input-group">
+            <label>@username каналов через запятую (или пусто)</label>
+            <input type="text" id="reqChannels" placeholder="@channel1, @channel2">
+        </div>
+        <div class="btn-container">
+            <button onclick="nextStep(5)">Далее</button>
+        </div>
+    </div>
+
+    <!-- Шаг 5: Текст поста -->
+    <div class="step" id="step5">
+        <h2>Шаг 5. Текст</h2>
+        <p>Добавь описание или правила</p>
+        <div class="input-group">
+            <label>Текст поста</label>
+            <input type="text" id="postText" placeholder="Участвуйте и выигрывайте!">
+        </div>
+        <div class="btn-container">
+            <button onclick="submitForm()">🚀 Создать розыгрыш</button>
+        </div>
+    </div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
 
+        let currentStep = 1;
+
+        function nextStep(step) {
+            // Валидация перед переходом
+            if (currentStep === 1 && !document.getElementById('channel').value) {
+                tg.showAlert("Введи канал!"); return;
+            }
+            if (currentStep === 2 && !document.getElementById('prize').value) {
+                tg.showAlert("Введи приз!"); return;
+            }
+
+            document.getElementById(`step${currentStep}`).classList.remove('active');
+            document.getElementById(`step${step}`).classList.add('active');
+            currentStep = step;
+            
+            // Обновляем прогресс-бар (5 шагов)
+            document.getElementById('progress').style.width = `${(step / 5) * 100}%`;
+
+            // Если выбрали фаст-клик, пропускаем шаг настроек рандома
+            if (step === 3 && document.getElementById('type').value === 'fast_click') {
+                document.getElementById('randomSettings').style.display = 'none';
+                document.getElementById('step3').querySelector('p').innerText = "Фаст-клик не требует времени или количества участников.";
+            } else if (step === 3) {
+                document.getElementById('randomSettings').style.display = 'block';
+            }
+        }
+
         function toggleType() {
-            const type = document.getElementById('type').value;
-            document.getElementById('randomSettings').style.display = type === 'fast_click' ? 'none' : 'block';
+            // Логика переключения типа
+        }
+
+        function toggleEndType() {
+            const endType = document.getElementById('endType').value;
+            document.getElementById('timeInputs').classList.toggle('hidden', endType === 'participants');
+            document.getElementById('partInputs').classList.toggle('hidden', endType === 'time');
         }
 
         function submitForm() {
+            // Собираем все данные
             const data = {
                 action: "create_giveaway",
                 channel: document.getElementById('channel').value,
@@ -121,6 +234,7 @@
                 postText: document.getElementById('postText').value
             };
             
+            // Отправляем боту
             tg.sendData(JSON.stringify(data));
             tg.close();
         }
