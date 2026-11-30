@@ -5,12 +5,17 @@ import hmac
 import hashlib
 import random
 import asyncio
+import logging
+import re
+from datetime import datetime, timezone
+import pytz
 from urllib.parse import parse_qsl
 from aiohttp import web
 import db
 from aiogram.types import LabeledPrice
 
 TOKEN = os.getenv("BOT_TOKEN")
+logger = logging.getLogger(__name__)
 
 
 def verify(init_data: str):
@@ -28,6 +33,38 @@ def verify(init_data: str):
         return json.loads(pairs["user"])
     except Exception:
         return None
+
+
+def _iso(v):
+    """end_time из базы -> ISO в UTC. Если пояс не указан, считаем время московским."""
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        if d.tzinfo is None:
+            d = pytz.timezone("Europe/Moscow").localize(d)
+        return d.astimezone(timezone.utc).isoformat()
+    except Exception:
+        return None
+
+
+def sign(uid) -> str:
+    return hmac.new(b"rozigrish:" + TOKEN.encode(), str(uid).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def url_auth(uid) -> str:
+    """Подписанные параметры для ссылок на Mini App (работают даже если клиент не отдаёт initData)."""
+    return f"u={uid}&s={sign(uid)}"
+
+
+def auth(request):
+    user = verify(request.headers.get("X-Init-Data", ""))
+    if user:
+        return user
+    u, s = request.query.get("u", ""), request.query.get("s", "")
+    if u.isdigit() and s and hmac.compare_digest(sign(u), s):
+        return {"id": int(u)}
+    return None
 
 
 def ch_url(ch) -> str:
@@ -52,8 +89,20 @@ def _ticket(gid, uid):
     return r.data[0]["id"] if r.data else None
 
 
+def _count(gid) -> int:
+    """Реальное число участников прямо из базы."""
+    try:
+        r = db.supabase.table("participants").select("id", count="exact", head=True).eq("giveaway_id", gid).execute()
+        if r.count is not None:
+            return r.count
+    except Exception:
+        pass
+    r = db.supabase.table("participants").select("id").eq("giveaway_id", gid).execute()
+    return len(r.data or [])
+
+
 async def _ctx(request):
-    user = verify(request.headers.get("X-Init-Data", ""))
+    user = auth(request)
     if not user:
         raise web.HTTPUnauthorized()
     try:
@@ -66,25 +115,55 @@ async def _ctx(request):
     return user, gw
 
 
+def _cid(ch):
+    ch = str(ch).strip()
+    return int(ch) if re.fullmatch(r"-?\d+", ch) else ch
+
+
 async def _subscribed(bot, uid, channels):
+    """True — подписан, False — не подписан, None — проверить не удалось."""
     res = {}
     for ch in channels:
-        try:
-            m = await bot.get_chat_member(chat_id=ch, user_id=uid)
-            res[str(ch)] = m.status not in ("left", "kicked")
-        except Exception:
-            res[str(ch)] = False
+        val = None
+        for _ in range(2):
+            try:
+                m = await bot.get_chat_member(chat_id=_cid(ch), user_id=uid)
+                val = m.status in ("creator", "administrator", "member") or (
+                    m.status == "restricted" and bool(getattr(m, "is_member", False)))
+                break
+            except Exception as e:
+                logger.warning("getChatMember %s failed: %s", ch, e)
+                await asyncio.sleep(0.4)
+        res[str(ch)] = val
     return res
+
+
+def _add(gid, uid, name):
+    """'ok' — записан (или уже был), 'closed' — розыгрыш завершён, 'error' — сбой базы."""
+    if _ticket(gid, uid):
+        return "ok"
+    cur = _giveaway(gid)
+    if not cur or cur.get("status") != "active":
+        return "closed"
+    try:
+        db.supabase.table("participants").insert({"giveaway_id": gid, "user_id": uid, "username": name}).execute()
+        return "ok"
+    except Exception as e:
+        logger.error("participants insert failed: %s", e)
+        return "ok" if _ticket(gid, uid) else "error"  # дубль = уже участвует
 
 
 async def api_giveaway(request):
     user, gw = await _ctx(request)
-    count = await asyncio.to_thread(db.get_participants_count, gw["id"])
+    count = await asyncio.to_thread(_count, gw["id"])
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
     return web.json_response({
         "title": gw.get("channel_title") or "Розыгрыш",
         "prize": gw.get("prize"),
-        "ends_at": gw.get("end_time"),
+        "ends_at": _iso(gw.get("end_time")),
+        "now": datetime.now(timezone.utc).isoformat(),
+        "end_type": gw.get("end_type"),
+        "target": gw.get("target_participants"),
         "participants": count or 0,
         "status": gw.get("status"),
         "joined": ticket is not None,
@@ -109,17 +188,29 @@ async def api_join(request):
         return fail("Розыгрыш уже завершён")
 
     res = await _subscribed(bot, user["id"], gw.get("required_channels") or [])
-    if not all(res.values()):
+    if any(v is False for v in res.values()):
         return fail("Подписка не подтверждена")
+    if any(v is None for v in res.values()):
+        return fail("Не удалось проверить подписку. Попробуйте ещё раз")
 
     dice = random.randint(1, 6)  # только для анимации, победителя он не определяет
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
     if ticket:
-        return web.json_response({"ok": True, "ticket": ticket, "dice": dice})
+        n = await asyncio.to_thread(_count, gw["id"])
+        return web.json_response({"ok": True, "ticket": ticket, "dice": dice, "participants": n})
 
+    if not user.get("username") and not user.get("first_name"):
+        try:
+            chat = await bot.get_chat(user["id"])
+            user["username"], user["first_name"] = chat.username, chat.first_name
+        except Exception:
+            pass
     name = user.get("username") or user.get("first_name") or str(user["id"])
-    if not await asyncio.to_thread(db.add_participant, gw["id"], user["id"], name):
-        return fail("Не получилось. Возможно, приз уже забрали")
+    st = await asyncio.to_thread(_add, gw["id"], user["id"], name)
+    if st == "closed":
+        return fail("Опоздали: приз уже забрали" if gw.get("giveaway_type") == "fast_click" else "Розыгрыш уже завершён")
+    if st == "error":
+        return fail("Не удалось записать участие. Попробуйте ещё раз")
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
 
     if gw.get("giveaway_type") == "fast_click":
@@ -129,7 +220,8 @@ async def api_join(request):
             await bot.send_message(gw["chat_id"], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {who}", parse_mode="HTML")
         except Exception:
             pass
-    return web.json_response({"ok": True, "ticket": ticket, "dice": dice})
+    n = await asyncio.to_thread(_count, gw["id"])
+    return web.json_response({"ok": True, "ticket": ticket, "dice": dice, "participants": n})
 
 
 PLANS = {
@@ -141,7 +233,7 @@ PLANS = {
 
 
 def _user(request):
-    user = verify(request.headers.get("X-Init-Data", ""))
+    user = auth(request)
     if not user:
         raise web.HTTPUnauthorized()
     return user
@@ -180,6 +272,32 @@ async def api_invoice(request):
         return web.json_response({"ok": False, "message": str(e)})
 
 
+async def api_invoice_chat(request):
+    user = _user(request)
+    try:
+        plan = (await request.json()).get("plan")
+    except Exception:
+        plan = None
+    p = PLANS.get(plan)
+    if not p:
+        return web.json_response({"ok": False, "message": "Неверный тариф"})
+    try:
+        await request.app["get_bot"]().send_invoice(
+            chat_id=user["id"],
+            title=p["title"],
+            description=f"Доступ к созданию розыгрышей: {p['label']}",
+            payload=f"sub_{user['id']}_{plan}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=p["title"], amount=p["stars"])],
+            start_parameter="sub_payment",
+        )
+        return web.json_response({"ok": True})
+    except Exception as e:
+        logger.error("send_invoice failed: %s", e)
+        return web.json_response({"ok": False, "message": str(e)})
+
+
 def _page(name):
     async def handler(request):
         with open(name, "r", encoding="utf-8") as f:
@@ -197,3 +315,4 @@ def setup(app: web.Application, get_bot, admin_id: int):
     app.router.add_post("/api/join", api_join)
     app.router.add_get("/api/sub_status", api_sub_status)
     app.router.add_post("/api/invoice", api_invoice)
+    app.router.add_post("/api/invoice_chat", api_invoice_chat)
