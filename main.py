@@ -20,6 +20,8 @@ BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com
 ADMIN_ID = 26
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 bot: Bot = None
 dp = Dispatcher(storage=MemoryStorage())
 router = Router()
@@ -27,21 +29,32 @@ dp.include_router(router)
 
 # --- ВЕБ-СЕРВЕР ---
 async def handle_index(request):
-    with open("index.html", "r", encoding="utf-8") as f: return web.Response(text=f.read(), content_type='text/html')
+    logger.info("Запрошен index.html")
+    with open("index.html", "r", encoding="utf-8") as f: 
+        return web.Response(text=f.read(), content_type='text/html')
 
 async def handle_sub(request):
-    with open("subscription.html", "r", encoding="utf-8") as f: return web.Response(text=f.read(), content_type='text/html')
+    logger.info("Запрошен subscription.html")
+    with open("subscription.html", "r", encoding="utf-8") as f: 
+        return web.Response(text=f.read(), content_type='text/html')
 
+# API для создания розыгрыша
 async def handle_create_giveaway(request):
+    logger.info("Получен запрос на создание розыгрыша")
     try:
         data = await request.json()
+        logger.info(f"Данные: {data}")
+        
         user_id = data.get("user_id")
         
         # ПРОВЕРКА ПОДПИСКИ
         if user_id != ADMIN_ID and not db.check_active_sub(user_id):
-            return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки! Купите её в боте."})
+            return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
 
         channel = data.get("channel", "").strip()
+        if not channel:
+            return web.json_response({"status": "error", "message": "❌ Не указан канал"})
+
         prize = data.get("prize", "Не указан")
         g_type = data.get("type", "random")
         winners = int(data.get("winners", 1))
@@ -51,14 +64,17 @@ async def handle_create_giveaway(request):
         req_channels_raw = data.get("reqChannels", "")
         post_text = data.get("postText", "Участвуйте!")
 
+        # Проверка канала
         try:
             chat = await bot.get_chat(channel)
             member = await bot.get_chat_member(chat_id=chat.id, user_id=bot.id)
             if member.status not in ["administrator", "creator"]:
-                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}. Добавь права."})
+                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}"})
         except Exception as e:
-            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}: {e}"})
+            logger.error(f"Ошибка канала: {e}")
+            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}"})
 
+        # Подготовка данных
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
         end_time_iso = None
         if end_type in ("time", "both") and end_time_str:
@@ -78,44 +94,49 @@ async def handle_create_giveaway(request):
             [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/?join_id={data.get('channel')}"))]
         ])
 
-        # Отправка с таймаутом (чтобы не висело)
+        # Отправка в канал
         try:
-            sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML"), timeout=10.0)
+            logger.info(f"Пытаюсь отправить в канал {chat.id}")
+            sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML"), timeout=15.0)
+            logger.info(f"Сообщение отправлено, ID: {sent_msg.message_id}")
         except asyncio.TimeoutError:
-            return web.json_response({"status": "error", "message": "❌ Таймаут отправки. Проверь права бота в канале."})
+            return web.json_response({"status": "error", "message": "❌ Таймаут отправки. Проверь права бота."})
         except Exception as e:
+            logger.error(f"Ошибка отправки: {e}")
             return web.json_response({"status": "error", "message": f"❌ Ошибка отправки: {e}"})
 
-        db.create_giveaway(
-            message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
-            prize=prize, winners_count=winners, end_time=end_time_iso,
-            end_type=end_type, target_participants=target_part,
-            required_channels=req_channels, creator_id=user_id, giveaway_type=g_type
-        )
+        # Сохранение в БД
+        try:
+            db.create_giveaway(
+                message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
+                prize=prize, winners_count=winners, end_time=end_time_iso,
+                end_type=end_type, target_participants=target_part,
+                required_channels=req_channels, creator_id=user_id, giveaway_type=g_type
+            )
+            logger.info("Розыгрыш сохранен в БД")
+        except Exception as e:
+            logger.error(f"Ошибка БД: {e}")
+            # Не возвращаем ошибку, так как сообщение уже отправлено
+
         return web.json_response({"status": "ok"})
     except Exception as e:
+        logger.error(f"Критическая ошибка API: {e}")
         return web.json_response({"status": "error", "message": f"❌ Внутренняя ошибка: {e}"})
 
-# API для покупки подписки (пока эмуляция)
+# API для покупки подписки
 async def handle_buy_sub(request):
     try:
         data = await request.json()
         user_id = data.get("user_id")
         plan = data.get("plan")
+        logger.info(f"Покупка подписки: user_id={user_id}, plan={plan}")
         
-        # Тарифы
-        plans = {
-            "1day": 1,
-            "7days": 7,
-            "30days": 30,
-            "forever": 36500
-        }
-        
+        plans = {"1day": 1, "7days": 7, "30days": 30, "forever": 36500}
         days = plans.get(plan, 1)
         until = datetime.now(pytz.utc) + timedelta(days=days)
         
         db.set_subscription(user_id, until.isoformat())
-        return web.json_response({"status": "ok", "message": f"Подписка активирована до {until.strftime('%Y-%m-%d')}"})
+        return web.json_response({"status": "ok", "message": f"Подписка до {until.strftime('%Y-%m-%d')}"})
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)})
 
@@ -130,10 +151,9 @@ async def start_web_server():
     port = int(os.getenv("PORT", 10000))
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
-    logging.info(f"Web server started on port {port}")
+    logger.info(f"Web server started on port {port}")
 
 # --- ХЕНДЛЕРЫ БОТА ---
-
 @router.message(Command("start"))
 async def cmd_start(message: Message):
     user_id = message.from_user.id
@@ -142,8 +162,7 @@ async def cmd_start(message: Message):
     
     if not has_sub and not is_admin:
         await message.answer(
-            "❌ У вас нет активной подписки.\n"
-            "Чтобы пользоваться ботом, купите подписку в Mini App.",
+            "❌ У вас нет активной подписки.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
             ])
@@ -155,30 +174,7 @@ async def cmd_start(message: Message):
         [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/"))],
         [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
     ])
-    await message.answer(f"👋 Привет!\nСтатус: {status_text}\n\nВыбери действие:", reply_markup=kb)
-
-@router.message(Command("admin"))
-async def cmd_admin(message: Message):
-    if message.from_user.id != ADMIN_ID: return await message.answer("❌ Нет прав.")
-    await message.answer(
-        "👑 <b>Админ-панель</b>\n\n"
-        "Выдать подписку: <code>/give_sub ID ДНИ</code>\n"
-        "Пример: <code>/give_sub 123456789 30</code>\n"
-        "Навсегда: <code>/give_sub 123456789 forever</code>"
-    )
-
-@router.message(Command("give_sub"))
-async def cmd_give_sub(message: Message):
-    if message.from_user.id != ADMIN_ID: return
-    try:
-        args = message.text.split()
-        user_id = int(args[1])
-        days = args[2]
-        until = datetime.now(pytz.utc) + (timedelta(days=36500) if days == "forever" else timedelta(days=int(days)))
-        db.set_subscription(user_id, until.isoformat())
-        await message.answer(f"✅ Выдана подписка {user_id} до {until.strftime('%Y-%m-%d')}")
-    except Exception as e:
-        await message.answer(f"❌ Ошибка: {e}")
+    await message.answer(f"👋 Привет!\nСтатус: {status_text}", reply_markup=kb)
 
 async def main():
     global bot
