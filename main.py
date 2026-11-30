@@ -41,11 +41,11 @@ async def handle_index(request):
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
-        user = join_api.verify(request.headers.get("X-Init-Data", ""))
+        user = join_api.auth(request)
         user_id = user["id"] if user else None
 
         if not user_id:
-            return web.json_response({"status": "error", "message": "❌ Откройте приложение через бота."})
+            return web.json_response({"status": "error", "message": "❌ Сессия устарела. Отправьте боту /start и нажмите «Создать розыгрыш» заново."})
 
         if int(user_id) != ADMIN_ID and not db.check_active_sub(int(user_id)):
             return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
@@ -72,6 +72,16 @@ async def handle_create_giveaway(request):
             return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}"})
 
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
+        # бот должен быть админом в каналах-условиях, иначе подписку не проверить и никто не сможет участвовать
+        for rc in req_channels:
+            try:
+                rchat = await bot.get_chat(int(rc) if rc.lstrip("-").isdigit() else rc)
+                rmem = await bot.get_chat_member(chat_id=rchat.id, user_id=bot.id)
+                if rmem.status not in ["administrator", "creator"]:
+                    return web.json_response({"status": "error", "message": f"Бот не админ в {rc}: без этого не проверить подписку"})
+            except Exception:
+                return web.json_response({"status": "error", "message": f"Не могу найти канал {rc}"})
+
         end_time_iso = None
         if end_type in ("time", "both") and end_time_str:
             try:
@@ -139,15 +149,19 @@ async def start_web_server():
 
 # --- ОПЛАТА В ЧАТЕ (Telegram Stars) ---
 
-@router.message(Command("sub"))
-async def cmd_sub(message: Message):
+async def send_sub(message: Message, uid: int):
     await message.answer(
         "💎 <b>Тариф для создания розыгрышей</b>\n\nВыберите срок и оплатите звёздами ⭐ прямо в приложении.",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="💎 Выбрать тариф", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
+            [InlineKeyboardButton(text="💎 Выбрать тариф", web_app=WebAppInfo(url=f"{BASE_URL}/sub?{join_api.url_auth(uid)}"))]
         ])
     )
+
+
+@router.message(Command("sub"))
+async def cmd_sub(message: Message):
+    await send_sub(message, message.from_user.id)
 
 
 @router.callback_query(F.data.startswith("buy_sub_"))
@@ -272,7 +286,7 @@ async def cmd_start(message: Message, command: CommandObject):
         await message.answer(
             "🎁 Нажмите кнопку, чтобы участвовать в розыгрыше:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🎲 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/join?g={gid}"))]
+                [InlineKeyboardButton(text="🎲 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/join?g={gid}&{join_api.url_auth(message.from_user.id)}"))]
             ])
         )
         return
@@ -285,7 +299,7 @@ async def cmd_start(message: Message, command: CommandObject):
         await message.answer(
             "❌ У вас нет подписки.\nКупите её: /sub",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
+                [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub?{join_api.url_auth(user_id)}"))]
             ])
         )
         return
@@ -293,15 +307,15 @@ async def cmd_start(message: Message, command: CommandObject):
     await message.answer(
         f"👋 Привет! Статус: {'👑 Админ' if is_admin else '✅ Подписка'}",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?user_id={user_id}"))],
-            [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
+            [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?{join_api.url_auth(user_id)}"))],
+            [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub?{join_api.url_auth(user_id)}"))]
         ])
     )
 
 
 @router.callback_query(F.data == "show_sub_menu")
 async def show_sub_menu(callback: CallbackQuery):
-    await cmd_sub(callback.message)
+    await send_sub(callback.message, callback.from_user.id)
     await callback.answer()
 
 
