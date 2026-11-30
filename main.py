@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import random
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -21,13 +22,28 @@ dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
 
+# --- ВЕБ-СЕРВЕР ДЛЯ RENDER (чтобы не было ошибки No open ports) ---
+async def handle(request):
+    return web.Response(text="Bot is running!")
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get('/', handle)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    # Render сам подставит нужный порт в переменную PORT
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, '0.0.0.0', port)
+    await site.start()
+    logging.info(f"Web server started on port {port}")
+
 
 # --- СОСТОЯНИЯ ---
 class GiveawayForm(StatesGroup):
-    channel = State()  # Шаг 1: канал
-    prize = State()    # Шаг 2: приз
-    winners = State()  # Шаг 3: кол-во победителей
-    text = State()     # Шаг 4: текст поста
+    channel = State()
+    prize = State()
+    winners = State()
+    text = State()
 
 
 # --- ХЕНДЛЕРЫ ---
@@ -193,6 +209,9 @@ async def pick_winner(message: Message):
 
 
 async def main():
+    # Запускаем веб-сервер в фоне (чтобы Render видел открытый порт)
+    asyncio.create_task(start_web_server())
+    # Запускаем самого бота
     await dp.start_polling(bot)
 
 
