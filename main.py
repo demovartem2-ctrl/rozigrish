@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import random
+import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command
@@ -11,13 +12,26 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.exceptions import TelegramBadRequest
 
+# Импорты для работы с кастомным сервером Flashgram
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
+
 import db
 
 # --- НАСТРОЙКИ ---
 TOKEN = os.getenv("BOT_TOKEN")
 
 logging.basicConfig(level=logging.INFO)
-bot = Bot(token=TOKEN)
+
+# --- НАСТРОЙКА БОТА ДЛЯ FLASHGRAM ---
+# Создаем сессию, которая будет стучаться на твой сервер Flashgram
+# Отключаем проверку SSL (ssl=False), так как сертификат сервера, скорее всего, самоподписанный
+session = AiohttpSession(
+    api=TelegramAPIServer.from_base('https://31.76.29.36:8081'),
+    connector=aiohttp.TCPConnector(ssl=False)
+)
+
+bot = Bot(token=TOKEN, session=session)
 dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
@@ -31,7 +45,6 @@ async def start_web_server():
     app.router.add_get('/', handle)
     runner = web.AppRunner(app)
     await runner.setup()
-    # Render сам подставит нужный порт в переменную PORT
     port = int(os.getenv("PORT", 10000))
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
@@ -209,9 +222,7 @@ async def pick_winner(message: Message):
 
 
 async def main():
-    # Запускаем веб-сервер в фоне (чтобы Render видел открытый порт)
     asyncio.create_task(start_web_server())
-    # Запускаем самого бота
     await dp.start_polling(bot)
 
 
