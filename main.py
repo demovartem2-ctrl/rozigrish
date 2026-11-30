@@ -27,11 +27,12 @@ logging.basicConfig(level=logging.INFO)
 bot: Bot = None
 dp = Dispatcher(storage=MemoryStorage())
 router = Router()
-dp.include_router(router)
+dp.include_router(router)  # Роутер привязывается здесь, один раз
 
 # --- ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def handle(request):
     return web.Response(text="Bot is running!")
+    
 async def start_web_server():
     app = web.Application()
     app.router.add_get('/', handle)
@@ -76,7 +77,6 @@ async def cmd_start(message: Message):
     await message.answer("Привет! Я бот для розыгрышей.\nЧтобы создать розыгрыш, напиши /newgiveaway.")
 
 
-# Проверка: может ли пользователь создавать розыгрыши
 @router.message(Command("newgiveaway"))
 async def cmd_new_giveaway(message: Message, state: FSMContext):
     # Защита: если это не ЛС, и юзер не админ канала - отказ
@@ -229,7 +229,6 @@ async def process_text(message: Message, state: FSMContext):
         await message.answer(f"❌ Ошибка при публикации: {e}")
 
 
-# --- КНОПКА УЧАСТИЯ С ПРОВЕРКОЙ ПОДПИСКИ ---
 @router.callback_query(F.data == "join_giveaway")
 async def join_giveaway(callback: CallbackQuery):
     gw = db.get_active_giveaway(callback.message.message_id, callback.message.chat.id)
@@ -257,7 +256,6 @@ async def join_giveaway(callback: CallbackQuery):
         await callback.answer("Ты уже участвуешь в этом розыгрыше! 😉", show_alert=True)
 
 
-# --- РУЧНОЕ ЗАВЕРШЕНИЕ (для админа) ---
 @router.message(Command("pickwinner"))
 async def pick_winner(message: Message):
     if not message.reply_to_message:
@@ -281,7 +279,6 @@ async def pick_winner(message: Message):
             await message.answer("❌ Не удалось проверить права.")
             return
 
-    # Здесь можно вызвать функцию из scheduler (или продублировать логику)
     import scheduler
     await scheduler.finish_giveaway(bot, gw)
 
@@ -289,12 +286,13 @@ async def pick_winner(message: Message):
 async def main():
     global bot
     
+    # Создаем сессию ВНУТРИ event loop
     session = AiohttpSession(
         api=TelegramAPIServer.from_base('https://31.76.29.36:8081')
     )
     bot = Bot(token=TOKEN, session=session)
-    dp.include_router(router)
 
+    # Запускаем веб-сервер
     asyncio.create_task(start_web_server())
     
     # Запуск фонового процесса для автозавершения
