@@ -17,7 +17,7 @@ import scheduler
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
-ADMIN_ID = 26 
+ADMIN_ID = 26
 
 logging.basicConfig(level=logging.INFO)
 bot: Bot = None
@@ -32,13 +32,12 @@ async def handle_index(request):
 async def handle_sub(request):
     with open("subscription.html", "r", encoding="utf-8") as f: return web.Response(text=f.read(), content_type='text/html')
 
-# API для создания (проверяет подписку)
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
         user_id = data.get("user_id")
         
-        # ЖЕСТКАЯ ПРОВЕРКА ПОДПИСКИ
+        # ПРОВЕРКА ПОДПИСКИ
         if user_id != ADMIN_ID and not db.check_active_sub(user_id):
             return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки! Купите её в боте."})
 
@@ -56,9 +55,9 @@ async def handle_create_giveaway(request):
             chat = await bot.get_chat(channel)
             member = await bot.get_chat_member(chat_id=chat.id, user_id=bot.id)
             if member.status not in ["administrator", "creator"]:
-                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}"})
-        except:
-            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}"})
+                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}. Добавь права."})
+        except Exception as e:
+            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}: {e}"})
 
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
         end_time_iso = None
@@ -79,7 +78,14 @@ async def handle_create_giveaway(request):
             [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/?join_id={data.get('channel')}"))]
         ])
 
-        sent_msg = await bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML")
+        # Отправка с таймаутом (чтобы не висело)
+        try:
+            sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML"), timeout=10.0)
+        except asyncio.TimeoutError:
+            return web.json_response({"status": "error", "message": "❌ Таймаут отправки. Проверь права бота в канале."})
+        except Exception as e:
+            return web.json_response({"status": "error", "message": f"❌ Ошибка отправки: {e}"})
+
         db.create_giveaway(
             message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
             prize=prize, winners_count=winners, end_time=end_time_iso,
@@ -88,6 +94,29 @@ async def handle_create_giveaway(request):
         )
         return web.json_response({"status": "ok"})
     except Exception as e:
+        return web.json_response({"status": "error", "message": f"❌ Внутренняя ошибка: {e}"})
+
+# API для покупки подписки (пока эмуляция)
+async def handle_buy_sub(request):
+    try:
+        data = await request.json()
+        user_id = data.get("user_id")
+        plan = data.get("plan")
+        
+        # Тарифы
+        plans = {
+            "1day": 1,
+            "7days": 7,
+            "30days": 30,
+            "forever": 36500
+        }
+        
+        days = plans.get(plan, 1)
+        until = datetime.now(pytz.utc) + timedelta(days=days)
+        
+        db.set_subscription(user_id, until.isoformat())
+        return web.json_response({"status": "ok", "message": f"Подписка активирована до {until.strftime('%Y-%m-%d')}"})
+    except Exception as e:
         return web.json_response({"status": "error", "message": str(e)})
 
 async def start_web_server():
@@ -95,6 +124,7 @@ async def start_web_server():
     app.router.add_get('/', handle_index)
     app.router.add_get('/sub', handle_sub)
     app.router.add_post('/api/create_giveaway', handle_create_giveaway)
+    app.router.add_post('/api/buy_sub', handle_buy_sub)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", 10000))
@@ -110,7 +140,6 @@ async def cmd_start(message: Message):
     is_admin = (user_id == ADMIN_ID)
     has_sub = db.check_active_sub(user_id)
     
-    # Если нет подписки и не админ — шлем окно покупки
     if not has_sub and not is_admin:
         await message.answer(
             "❌ У вас нет активной подписки.\n"
@@ -121,7 +150,6 @@ async def cmd_start(message: Message):
         )
         return
 
-    # Если есть подписка
     status_text = "👑 Админ" if is_admin else "✅ Подписка активна"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/"))],
@@ -129,7 +157,6 @@ async def cmd_start(message: Message):
     ])
     await message.answer(f"👋 Привет!\nСтатус: {status_text}\n\nВыбери действие:", reply_markup=kb)
 
-# --- АДМИН-ПАНЕЛЬ ---
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
     if message.from_user.id != ADMIN_ID: return await message.answer("❌ Нет прав.")
