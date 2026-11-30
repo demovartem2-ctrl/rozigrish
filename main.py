@@ -41,10 +41,11 @@ async def handle_index(request):
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
-        user_id = data.get("user_id")
+        user = join_api.verify(request.headers.get("X-Init-Data", ""))
+        user_id = user["id"] if user else None
 
         if not user_id:
-            return web.json_response({"status": "error", "message": "❌ Ошибка ID пользователя."})
+            return web.json_response({"status": "error", "message": "❌ Откройте приложение через бота."})
 
         if int(user_id) != ADMIN_ID and not db.check_active_sub(int(user_id)):
             return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
@@ -125,7 +126,7 @@ async def handle_create_giveaway(request):
 
 async def start_web_server():
     app = web.Application()
-    join_api.setup(app, lambda: bot)
+    join_api.setup(app, lambda: bot, ADMIN_ID)
     app.router.add_get('/', handle_index)
     app.router.add_post('/api/create_giveaway', handle_create_giveaway)
     runner = web.AppRunner(app)
@@ -141,17 +142,10 @@ async def start_web_server():
 @router.message(Command("sub"))
 async def cmd_sub(message: Message):
     await message.answer(
-        "💎 <b>Выберите тариф подписки:</b>\n\n"
-        "1 день — 150 ⭐\n"
-        "7 дней — 500 ⭐\n"
-        "30 дней — 1500 ⭐\n"
-        "Навсегда — 3000 ⭐",
+        "💎 <b>Тариф для создания розыгрышей</b>\n\nВыберите срок и оплатите звёздами ⭐ прямо в приложении.",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="1 день (150 ⭐)", callback_data="buy_sub_1day")],
-            [InlineKeyboardButton(text="7 дней (500 ⭐)", callback_data="buy_sub_7days")],
-            [InlineKeyboardButton(text="30 дней (1500 ⭐)", callback_data="buy_sub_30days")],
-            [InlineKeyboardButton(text="Навсегда (3000 ⭐)", callback_data="buy_sub_forever")]
+            [InlineKeyboardButton(text="💎 Выбрать тариф", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
         ])
     )
 
@@ -205,7 +199,16 @@ async def on_successful_payment(message: Message):
         plan = parts[2]
         plans = {"1day": 1, "7days": 7, "30days": 30, "forever": 36500}
         days = plans.get(plan, 1)
-        until = datetime.now(pytz.utc) + timedelta(days=days)
+        base = datetime.now(pytz.utc)
+        try:  # продлеваем от текущего срока, если подписка ещё активна
+            cur = db.get_subscription(message.from_user.id)
+            if cur and cur.get("sub_until"):
+                old = datetime.fromisoformat(cur["sub_until"].replace("Z", "+00:00"))
+                if old > base:
+                    base = old
+        except Exception:
+            pass
+        until = base + timedelta(days=days)
 
         db.set_subscription(message.from_user.id, until.isoformat())
         await message.answer(f"✅ Оплата получена! Подписка активирована до {until.strftime('%Y-%m-%d')}.")
@@ -282,7 +285,7 @@ async def cmd_start(message: Message, command: CommandObject):
         await message.answer(
             "❌ У вас нет подписки.\nКупите её: /sub",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="💎 Купить подписку", callback_data="show_sub_menu")]
+                [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
             ])
         )
         return
@@ -291,7 +294,7 @@ async def cmd_start(message: Message, command: CommandObject):
         f"👋 Привет! Статус: {'👑 Админ' if is_admin else '✅ Подписка'}",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?user_id={user_id}"))],
-            [InlineKeyboardButton(text="💎 Моя подписка", callback_data="show_sub_menu")]
+            [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
         ])
     )
 
