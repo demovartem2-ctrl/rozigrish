@@ -1,14 +1,12 @@
 import os
+import random
 from supabase import create_client, Client
 
-# Ключи берем из переменных окружения (на Render зададим их в настройках)
 SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")  # секретный ключ!
+SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-
-# --- РОЗЫГРЫШИ ---
 
 def create_giveaway(message_id: int, chat_id: int, channel_title: str, prize: str, winners_count: int):
     response = supabase.table("giveaways").insert({
@@ -37,8 +35,6 @@ def finish_giveaway(giveaway_id: int):
         .eq("id", giveaway_id).execute()
 
 
-# --- УЧАСТНИКИ ---
-
 def add_participant(giveaway_id: int, user_id: int, username: str | None):
     try:
         supabase.table("participants").insert({
@@ -46,14 +42,12 @@ def add_participant(giveaway_id: int, user_id: int, username: str | None):
             "user_id": user_id,
             "username": username
         }).execute()
-        return True  # добавлен
+        return True
     except Exception:
-        return False  # уже участвует (нарушен unique)
+        return False
 
 
 def get_random_winners(giveaway_id: int, count: int):
-    # Supabase не умеет ORDER BY RANDOM(), поэтому тянем всех и перемешиваем в Python
-    import random
     response = supabase.table("participants") \
         .select("user_id, username") \
         .eq("giveaway_id", giveaway_id) \
