@@ -2,15 +2,13 @@ import asyncio
 import logging
 import os
 import json
-import aiohttp
-from aiohttp import web
 from datetime import datetime, timedelta
 import pytz
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from aiogram.fsm.storage.memory import MemoryStorage
-
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
 
@@ -19,6 +17,7 @@ import scheduler
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
+ADMIN_ID = 26 
 
 logging.basicConfig(level=logging.INFO)
 bot: Bot = None
@@ -27,48 +26,22 @@ router = Router()
 dp.include_router(router)
 
 # --- ВЕБ-СЕРВЕР ---
-async def handle(request):
-    with open("index.html", "r", encoding="utf-8") as f:
-        html = f.read()
-    return web.Response(text=html, content_type='text/html')
+async def handle_index(request):
+    with open("index.html", "r", encoding="utf-8") as f: return web.Response(text=f.read(), content_type='text/html')
 
-async def start_web_server():
-    app = web.Application()
-    app.router.add_get('/', handle)
-    runner = web.AppRunner(app)
-    await runner.setup()
-    port = int(os.getenv("PORT", 10000))
-    site = web.TCPSite(runner, '0.0.0.0', port)
-    await site.start()
-    logging.info(f"Web server started on port {port}")
+async def handle_sub(request):
+    with open("subscription.html", "r", encoding="utf-8") as f: return web.Response(text=f.read(), content_type='text/html')
 
-# --- ПРОВЕРКА ПОДПИСКИ ---
-async def check_subscription(user_id: int, channels: list):
-    if not channels: return True, []
-    not_sub = []
-    for ch in channels:
-        try:
-            member = await bot.get_chat_member(chat_id=ch, user_id=user_id)
-            if member.status in ["left", "kicked"]: not_sub.append(ch)
-        except Exception: not_sub.append(ch)
-    return len(not_sub) == 0, not_sub
-
-# --- ХЕНДЛЕРЫ ---
-
-@router.message(Command("start"))
-async def cmd_start(message: Message):
-    web_app_url = f"{BASE_URL}/"
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=web_app_url))]
-    ])
-    await message.answer("👋 Привет! Открой мини-приложение, чтобы создать розыгрыш.", reply_markup=kb)
-
-@router.message(F.web_app_data)
-async def process_web_app(message: Message):
+# API для создания (проверяет подписку)
+async def handle_create_giveaway(request):
     try:
-        data = json.loads(message.web_app_data.data)
-        if data.get("action") != "create_giveaway": return
-            
+        data = await request.json()
+        user_id = data.get("user_id")
+        
+        # ЖЕСТКАЯ ПРОВЕРКА ПОДПИСКИ
+        if user_id != ADMIN_ID and not db.check_active_sub(user_id):
+            return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки! Купите её в боте."})
+
         channel = data.get("channel", "").strip()
         prize = data.get("prize", "Не указан")
         g_type = data.get("type", "random")
@@ -79,22 +52,15 @@ async def process_web_app(message: Message):
         req_channels_raw = data.get("reqChannels", "")
         post_text = data.get("postText", "Участвуйте!")
 
-        # 1. ПРОВЕРКА КАНАЛА
         try:
             chat = await bot.get_chat(channel)
             member = await bot.get_chat_member(chat_id=chat.id, user_id=bot.id)
             if member.status not in ["administrator", "creator"]:
-                await message.answer(f"❌ Ошибка: бот не админ в канале {channel}. Добавь бота в админы!")
-                return
-        except Exception as e:
-            logging.error(f"Ошибка доступа к каналу: {e}")
-            await message.answer(f"❌ Ошибка: не могу найти канал {channel}. Проверь username или права бота.")
-            return
+                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}"})
+        except:
+            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}"})
 
-        # 2. ПАРСИНГ УСЛОВИЙ
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
-
-        # 3. ВРЕМЯ
         end_time_iso = None
         if end_type in ("time", "both") and end_time_str:
             try:
@@ -103,92 +69,94 @@ async def process_web_app(message: Message):
                 end_time = now.replace(hour=h, minute=m, second=0, microsecond=0)
                 if end_time < now: end_time += timedelta(days=1)
                 end_time_iso = end_time.isoformat()
-            except Exception:
-                await message.answer("❌ Ошибка формата времени в приложении.")
-                return
+            except: return web.json_response({"status": "error", "message": "Ошибка времени"})
 
-        # 4. ПОСТ
         req_ch_str = f"\n📌 <b>Условия:</b> подписка на {', '.join(req_channels)}" if req_channels else ""
         mode_text = "⚡ <b>Первый нажавший забирает приз!</b>" if g_type == "fast_click" else f"👑 <b>Победителей:</b> {winners}"
-        
-        text = (
-            f"🔥 <b>РОЗЫГРЫШ</b>\n\n{post_text}\n\n"
-            f"🎁 <b>Приз:</b> {prize}\n"
-            f"{mode_text}\n"
-            f"{req_ch_str}\n\n"
-            "👇 Жми кнопку ниже, чтобы участвовать!"
-        )
+        text = f"🔥 <b>РОЗЫГРЫШ</b>\n\n{post_text}\n\n🎁 <b>Приз:</b> {prize}\n{mode_text}\n{req_ch_str}\n\n👇 Жми кнопку ниже, чтобы участвовать!"
 
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎁 Участвовать", callback_data="join_giveaway")]
+            [InlineKeyboardButton(text="🎁 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/?join_id={data.get('channel')}"))]
         ])
 
-        # 5. ПУБЛИКАЦИЯ
-        try:
-            sent_msg = await bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML")
-        except Exception as e:
-            logging.error(f"Ошибка отправки поста: {e}")
-            await message.answer(f"❌ Ошибка при публикации: бот не может писать в канал. Проверь права 'Публикация сообщений'. Детали: {e}")
-            return
-
-        # 6. СОХРАНЕНИЕ В БД
-        try:
-            db.create_giveaway(
-                message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
-                prize=prize, winners_count=winners, end_time=end_time_iso,
-                end_type=end_type if end_type else "none", target_participants=target_part,
-                required_channels=req_channels, creator_id=message.from_user.id,
-                giveaway_type=g_type
-            )
-        except Exception as e:
-            logging.error(f"Ошибка БД: {e}")
-            await message.answer(f"❌ Ошибка базы данных при создании розыгрыша. Проверь Supabase.")
-            return
-        
-        # 7. УСПЕХ
-        await message.answer(f"✅ Розыгрыш успешно создан и опубликован в канале {chat.title}!")
-
-    except json.JSONDecodeError:
-        await message.answer("❌ Ошибка: бот получил некорректные данные.")
+        sent_msg = await bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML")
+        db.create_giveaway(
+            message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
+            prize=prize, winners_count=winners, end_time=end_time_iso,
+            end_type=end_type, target_participants=target_part,
+            required_channels=req_channels, creator_id=user_id, giveaway_type=g_type
+        )
+        return web.json_response({"status": "ok"})
     except Exception as e:
-        logging.error(f"Критическая ошибка WebApp: {e}")
-        await message.answer(f"❌ Произошла ошибка: {e}")
+        return web.json_response({"status": "error", "message": str(e)})
 
-@router.callback_query(F.data == "join_giveaway")
-async def join_giveaway(callback: CallbackQuery):
-    gw = db.get_active_giveaway(callback.message.message_id, callback.message.chat.id)
-    if not gw:
-        await callback.answer("Розыгрыш уже завершен!", show_alert=True); return
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get('/', handle_index)
+    app.router.add_get('/sub', handle_sub)
+    app.router.add_post('/api/create_giveaway', handle_create_giveaway)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, '0.0.0.0', port)
+    await site.start()
+    logging.info(f"Web server started on port {port}")
 
-    req_channels = gw.get("required_channels") or []
-    is_sub, not_sub = await check_subscription(callback.from_user.id, req_channels)
+# --- ХЕНДЛЕРЫ БОТА ---
+
+@router.message(Command("start"))
+async def cmd_start(message: Message):
+    user_id = message.from_user.id
+    is_admin = (user_id == ADMIN_ID)
+    has_sub = db.check_active_sub(user_id)
     
-    if not is_sub:
-        await callback.answer(f"❌ Ты не подписан на: {', '.join(not_sub)}. Подпишись и нажми снова!", show_alert=True)
+    # Если нет подписки и не админ — шлем окно покупки
+    if not has_sub and not is_admin:
+        await message.answer(
+            "❌ У вас нет активной подписки.\n"
+            "Чтобы пользоваться ботом, купите подписку в Mini App.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="💎 Купить подписку", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
+            ])
+        )
         return
 
-    if gw.get('giveaway_type') == 'fast_click':
-        added = db.add_participant(gw["id"], callback.from_user.id, callback.from_user.username or callback.from_user.full_name)
-        if added:
-            db.finish_giveaway(gw["id"])
-            winner_name = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
-            await callback.answer("⚡ ТЫ ПОБЕДИЛ!", show_alert=True)
-            await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {winner_name}", parse_mode="HTML")
-        else:
-            await callback.answer("❌ Опоздал! Кто-то уже забрал приз.", show_alert=True)
-        return
+    # Если есть подписка
+    status_text = "👑 Админ" if is_admin else "✅ Подписка активна"
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/"))],
+        [InlineKeyboardButton(text="💎 Моя подписка", web_app=WebAppInfo(url=f"{BASE_URL}/sub"))]
+    ])
+    await message.answer(f"👋 Привет!\nСтатус: {status_text}\n\nВыбери действие:", reply_markup=kb)
 
-    added = db.add_participant(gw["id"], callback.from_user.id, callback.from_user.username or callback.from_user.full_name)
-    if added:
-        await callback.answer("✅ Ты участвуешь! Удачи! 🍀", show_alert=True)
-    else:
-        await callback.answer("Ты уже участвуешь! 😉", show_alert=True)
+# --- АДМИН-ПАНЕЛЬ ---
+@router.message(Command("admin"))
+async def cmd_admin(message: Message):
+    if message.from_user.id != ADMIN_ID: return await message.answer("❌ Нет прав.")
+    await message.answer(
+        "👑 <b>Админ-панель</b>\n\n"
+        "Выдать подписку: <code>/give_sub ID ДНИ</code>\n"
+        "Пример: <code>/give_sub 123456789 30</code>\n"
+        "Навсегда: <code>/give_sub 123456789 forever</code>"
+    )
+
+@router.message(Command("give_sub"))
+async def cmd_give_sub(message: Message):
+    if message.from_user.id != ADMIN_ID: return
+    try:
+        args = message.text.split()
+        user_id = int(args[1])
+        days = args[2]
+        until = datetime.now(pytz.utc) + (timedelta(days=36500) if days == "forever" else timedelta(days=int(days)))
+        db.set_subscription(user_id, until.isoformat())
+        await message.answer(f"✅ Выдана подписка {user_id} до {until.strftime('%Y-%m-%d')}")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
 
 async def main():
     global bot
     session = AiohttpSession(api=TelegramAPIServer.from_base('https://31.76.29.36:8081'))
     bot = Bot(token=TOKEN, session=session)
-
     asyncio.create_task(start_web_server())
     asyncio.create_task(scheduler.check_giveaways(bot))
     await dp.start_polling(bot)
