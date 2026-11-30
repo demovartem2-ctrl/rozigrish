@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Участие в розыгрыше</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            background-color: var(--tg-theme-bg-color, #1c1c1e);
+            color: var(--tg-theme-text-color, #ffffff);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        .container {
+            background-color: var(--tg-theme-secondary-bg-color, #2c2c2e);
+            padding: 30px 20px;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        h1 { font-size: 24px; margin-bottom: 10px; }
+        p { font-size: 16px; opacity: 0.8; margin-bottom: 20px; }
+        button {
+            background-color: var(--tg-theme-button-color, #007aff);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none;
+            border-radius: 10px;
+            padding: 15px 20px;
+            font-size: 18px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.7; }
+        .success { color: #34c759; font-weight: bold; margin-top: 20px; display: none; }
+        .error { color: #ff3b30; font-weight: bold; margin-top: 20px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎁 Розыгрыш</h1>
+        <p>Нажми на кнопку ниже, чтобы принять участие!</p>
+        <button id="joinBtn" onclick="joinGiveaway()">Участвовать</button>
+        <div id="successMsg" class="success">✅ Вы успешно участвуете! Удачи!</div>
+        <div id="errorMsg" class="error">❌ Ошибка участия.</div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // Разворачиваем на весь экран
+
+        // Получаем данные из URL (передаются ботом при открытии)
+        const urlParams = new URLSearchParams(window.location.search);
+        const giveawayId = urlParams.get('id');
+        const userId = tg.initDataUnsafe?.user?.id;
+
+        function joinGiveaway() {
+            if (!userId) {
+                tg.showAlert("Ошибка: не удалось получить ваш ID.");
+                return;
+            }
+            
+            const btn = document.getElementById('joinBtn');
+            btn.disabled = true;
+            btn.innerText = "Загрузка...";
+
+            // Отправляем данные боту через WebApp
+            tg.sendData(JSON.stringify({
+                action: "join",
+                giveaway_id: giveawayId
+            }));
+
+            // Показываем успех (бот обработает это и пришлет ответ)
+            document.getElementById('successMsg').style.display = 'block';
+            btn.style.display = 'none';
+            
+            // Закрываем окно через 2 секунды
+            setTimeout(() => tg.close(), 2000);
+        }
+    </script>
+</body>
+</html>
