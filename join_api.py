@@ -8,6 +8,7 @@ import asyncio
 from urllib.parse import parse_qsl
 from aiohttp import web
 import db
+from aiogram.types import LabeledPrice
 
 TOKEN = os.getenv("BOT_TOKEN")
 
@@ -131,14 +132,68 @@ async def api_join(request):
     return web.json_response({"ok": True, "ticket": ticket, "dice": dice})
 
 
-def setup(app: web.Application, get_bot):
-    app["get_bot"] = get_bot
+PLANS = {
+    "1day": {"days": 1, "stars": 150, "title": "Подписка на 1 день", "label": "1 день"},
+    "7days": {"days": 7, "stars": 500, "title": "Подписка на 7 дней", "label": "7 дней"},
+    "30days": {"days": 30, "stars": 1500, "title": "Подписка на 30 дней", "label": "30 дней"},
+    "forever": {"days": 36500, "stars": 3000, "title": "Подписка навсегда", "label": "навсегда"},
+}
 
-    async def page(request):
-        with open("join.html", "r", encoding="utf-8") as f:
+
+def _user(request):
+    user = verify(request.headers.get("X-Init-Data", ""))
+    if not user:
+        raise web.HTTPUnauthorized()
+    return user
+
+
+async def api_sub_status(request):
+    uid = _user(request)["id"]
+    if uid == request.app["admin_id"]:
+        return web.json_response({"active": True, "admin": True, "until": None})
+    sub = await asyncio.to_thread(db.get_subscription, uid)
+    active = await asyncio.to_thread(db.check_active_sub, uid)
+    return web.json_response({"active": bool(active), "admin": False,
+                              "until": (sub or {}).get("sub_until")})
+
+
+async def api_invoice(request):
+    user = _user(request)
+    try:
+        plan = (await request.json()).get("plan")
+    except Exception:
+        plan = None
+    p = PLANS.get(plan)
+    if not p:
+        return web.json_response({"ok": False, "message": "Неверный тариф"})
+    try:
+        link = await request.app["get_bot"]().create_invoice_link(
+            title=p["title"],
+            description=f"Доступ к созданию розыгрышей: {p['label']}",
+            payload=f"sub_{user['id']}_{plan}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=p["title"], amount=p["stars"])],
+        )
+        return web.json_response({"ok": True, "link": link})
+    except Exception as e:
+        return web.json_response({"ok": False, "message": str(e)})
+
+
+def _page(name):
+    async def handler(request):
+        with open(name, "r", encoding="utf-8") as f:
             return web.Response(text=f.read(), content_type="text/html")
+    return handler
 
-    app.router.add_get("/join", page)
+
+def setup(app: web.Application, get_bot, admin_id: int):
+    app["get_bot"] = get_bot
+    app["admin_id"] = admin_id
+    app.router.add_get("/join", _page("join.html"))
+    app.router.add_get("/sub", _page("sub.html"))
     app.router.add_get("/api/giveaway", api_giveaway)
     app.router.add_post("/api/check", api_check)
     app.router.add_post("/api/join", api_join)
+    app.router.add_get("/api/sub_status", api_sub_status)
+    app.router.add_post("/api/invoice", api_invoice)
