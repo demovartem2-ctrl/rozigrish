@@ -249,6 +249,7 @@ async def join_giveaway(callback: CallbackQuery):
         added = db.add_participant(gw["id"], callback.from_user.id, callback.from_user.username or callback.from_user.full_name)
         if added:
             db.finish_giveaway(gw["id"])
+            db.save_winners(gw["id"], [{"user_id": callback.from_user.id, "username": callback.from_user.username or callback.from_user.full_name}])
             winner_name = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
             await callback.answer("⚡ ТЫ ПОБЕДИЛ!", show_alert=True)
             await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {winner_name}", parse_mode="HTML")
@@ -283,10 +284,17 @@ async def cmd_start(message: Message, command: CommandObject):
     arg = command.args or ""
     if arg.startswith("join_"):
         gid = arg[5:]
+        label = "🎲 Участвовать"
+        try:
+            row = db.supabase.table("giveaways").select("status").eq("id", int(gid)).execute()
+            if row.data and row.data[0].get("status") != "active":
+                label = "🏆 Посмотреть итоги"
+        except Exception:
+            pass
         await message.answer(
-            "🎁 Нажмите кнопку, чтобы участвовать в розыгрыше:",
+            "🎁 Откройте розыгрыш:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🎲 Участвовать", web_app=WebAppInfo(url=f"{BASE_URL}/join?g={gid}&{join_api.url_auth(message.from_user.id)}"))]
+                [InlineKeyboardButton(text=label, web_app=WebAppInfo(url=f"{BASE_URL}/join?g={gid}&{join_api.url_auth(message.from_user.id)}"))]
             ])
         )
         return
@@ -325,6 +333,7 @@ async def main():
     bot = Bot(token=TOKEN, session=session)
     asyncio.create_task(start_web_server())
     asyncio.create_task(scheduler.check_giveaways(bot))
+    asyncio.create_task(join_api.results_watcher(lambda: bot))
     await dp.start_polling(bot)
 
 
