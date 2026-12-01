@@ -2,6 +2,8 @@ import asyncio
 import logging
 import os
 import json
+import hmac
+import html as _h
 from datetime import datetime, timedelta
 import pytz
 from aiohttp import web
@@ -21,7 +23,7 @@ import join_api
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
-ADMIN_ID = 26
+ADMIN_ID = int(os.getenv("ADMIN_ID", "26"))
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -30,6 +32,22 @@ bot: Bot = None
 dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
+
+
+def err(msg):
+    return web.json_response({"status": "error", "message": msg})
+
+
+def strict_user(request):
+    """Создание розыгрыша: личность принимается только с подтверждением (initData от Telegram или подписанная ссылка).
+    Голый ?u=ID не принимается никогда, независимо от настроек STRICT_AUTH."""
+    u = join_api.verify(request.headers.get("X-Init-Data", ""))
+    if u and u.get("id"):
+        return {"id": int(u["id"])}
+    uid, s = request.query.get("u", ""), request.query.get("s", "")
+    if uid.isdigit() and s and hmac.compare_digest(join_api.sign(uid), s):
+        return {"id": int(uid)}
+    return None
 
 
 # --- ВЕБ-СЕРВЕР (Mini App создания и Mini App участия) ---
@@ -41,22 +59,22 @@ async def handle_index(request):
 async def handle_create_giveaway(request):
     try:
         data = await request.json()
-        user = join_api.auth(request)
+        user = strict_user(request)
         user_id = user["id"] if user else None
 
         if not user_id:
-            return web.json_response({"status": "error", "message": "❌ Не удалось определить аккаунт. Откройте «Создать розыгрыш» из чата с ботом."})
+            return err("❌ Не удалось определить аккаунт. Откройте «Создать розыгрыш» из чата с ботом.")
 
         if int(user_id) != ADMIN_ID and not db.check_active_sub(int(user_id)):
-            return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
+            return err("❌ У вас нет активной подписки!")
 
         channel = data.get("channel", "").strip()
         if not channel:
-            return web.json_response({"status": "error", "message": "❌ Не указан канал"})
+            return err("❌ Не указан канал")
 
         prize = data.get("prize", "Не указан")
         g_type = data.get("type", "random")
-        winners = int(data.get("winners", 1))
+        winners = max(1, min(50, int(data.get("winners", 1))))
         end_type = data.get("endType", "time")
         end_time_str = data.get("endTime", "")
         target_part = data.get("targetPart")
@@ -67,9 +85,20 @@ async def handle_create_giveaway(request):
             chat = await bot.get_chat(channel)
             member = await bot.get_chat_member(chat_id=chat.id, user_id=bot.id)
             if member.status not in ["administrator", "creator"]:
-                return web.json_response({"status": "error", "message": f"Бот не админ в канале {channel}"})
+                return err(f"Бот не админ в канале {channel}")
         except Exception:
-            return web.json_response({"status": "error", "message": f"Не могу найти канал {channel}"})
+            return err(f"Не могу найти канал {channel}")
+
+        # Создатель розыгрыша обязан быть админом (или владельцем) этого канала, иначе чужие каналы использовать нельзя
+        try:
+            um = await bot.get_chat_member(chat_id=chat.id, user_id=int(user_id))
+        except Exception:
+            return err("Не удалось проверить, что вы админ канала")
+        logger.info("create_giveaway: user=%s chat=%s status=%s", user_id, chat.id, um.status)
+        if um.status not in ("administrator", "creator"):
+            return err(f"❌ Вы не админ канала {channel}. Розыгрыш можно создать только в своём канале.")
+        if um.status == "administrator" and getattr(um, "can_post_messages", True) is False:
+            return err("❌ У вас нет права публиковать посты в этом канале")
 
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
         # бот должен быть админом в каналах-условиях, иначе подписку не проверить и никто не сможет участвовать
@@ -78,9 +107,9 @@ async def handle_create_giveaway(request):
                 rchat = await bot.get_chat(int(rc) if rc.lstrip("-").isdigit() else rc)
                 rmem = await bot.get_chat_member(chat_id=rchat.id, user_id=bot.id)
                 if rmem.status not in ["administrator", "creator"]:
-                    return web.json_response({"status": "error", "message": f"Бот не админ в {rc}: без этого не проверить подписку"})
+                    return err(f"Бот не админ в {rc}: без этого не проверить подписку")
             except Exception:
-                return web.json_response({"status": "error", "message": f"Не могу найти канал {rc}"})
+                return err(f"Не могу найти канал {rc}")
 
         end_time_iso = None
         if end_type in ("time", "both") and end_time_str:
@@ -92,11 +121,11 @@ async def handle_create_giveaway(request):
                     end_time += timedelta(days=1)
                 end_time_iso = end_time.isoformat()
             except Exception:
-                return web.json_response({"status": "error", "message": "Ошибка времени"})
+                return err("Ошибка времени")
 
-        req_ch_str = f"\n📌 <b>Условия:</b> подписка на {', '.join(req_channels)}" if req_channels else ""
+        req_ch_str = f"\n📌 <b>Условия:</b> подписка на {_h.escape(', '.join(req_channels))}" if req_channels else ""
         mode_text = "⚡ <b>Первый нажавший забирает приз!</b>" if g_type == "fast_click" else f"👑 <b>Победителей:</b> {winners}"
-        text = f"🔥 <b>РОЗЫГРЫШ</b>\n\n{post_text}\n\n🎁 <b>Приз:</b> {prize}\n{mode_text}\n{req_ch_str}\n\n👇 Жми кнопку ниже, чтобы участвовать!"
+        text = f"🔥 <b>РОЗЫГРЫШ</b>\n\n{_h.escape(post_text)}\n\n🎁 <b>Приз:</b> {_h.escape(prize)}\n{mode_text}\n{req_ch_str}\n\n👇 Жми кнопку ниже, чтобы участвовать!"
 
         # Временная кнопка: ссылку с id розыгрыша можно собрать только после записи в базу
         kb = InlineKeyboardMarkup(inline_keyboard=[
@@ -106,7 +135,7 @@ async def handle_create_giveaway(request):
         try:
             sent_msg = await asyncio.wait_for(bot.send_message(chat.id, text, reply_markup=kb, parse_mode="HTML"), timeout=15.0)
         except asyncio.TimeoutError:
-            return web.json_response({"status": "error", "message": "❌ Таймаут отправки."})
+            return err("❌ Таймаут отправки.")
 
         gid = db.create_giveaway(
             message_id=sent_msg.message_id, chat_id=chat.id, channel_title=chat.title,
@@ -131,7 +160,7 @@ async def handle_create_giveaway(request):
         return web.json_response({"status": "ok"})
     except Exception as e:
         logger.error(f"Критическая ошибка API: {e}")
-        return web.json_response({"status": "error", "message": str(e)})
+        return err(str(e))
 
 
 async def start_web_server():
@@ -252,7 +281,7 @@ async def join_giveaway(callback: CallbackQuery):
             db.save_winners(gw["id"], [{"user_id": callback.from_user.id, "username": callback.from_user.username or callback.from_user.full_name}])
             winner_name = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
             await callback.answer("⚡ ТЫ ПОБЕДИЛ!", show_alert=True)
-            await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {winner_name}", parse_mode="HTML")
+            await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {_h.escape(winner_name)}", parse_mode="HTML")
         else:
             await callback.answer("❌ Опоздал! Кто-то уже забрал приз.", show_alert=True)
         return
