@@ -67,8 +67,32 @@ def add_participant(giveaway_id: int, user_id: int, username: str | None):
     except Exception:
         return False
 
+# --- ИТОГИ (сохраняются, чтобы их можно было посмотреть в мини-аппе) ---
+def get_saved_winners(giveaway_id: int):
+    """Список сохранённых победителей или None, если итоги ещё не сохранены."""
+    try:
+        r = supabase.table("giveaways").select("winners").eq("id", giveaway_id).execute()
+        if r.data:
+            return r.data[0].get("winners")
+    except Exception:
+        pass
+    return None
+
+def save_winners(giveaway_id: int, winners: list):
+    """Сохраняет победителей. Если колонки winners нет в таблице, тихо пропускает."""
+    try:
+        data = [{"user_id": w.get("user_id"), "username": w.get("username")} for w in winners]
+        supabase.table("giveaways").update({"winners": data}).eq("id", giveaway_id).execute()
+    except Exception:
+        pass
+
 def get_random_winners(giveaway_id: int, count: int):
+    saved = get_saved_winners(giveaway_id)
+    if saved is not None:  # итоги уже подведены: отдаём тех же победителей
+        return saved
     response = supabase.table("participants").select("user_id, username").eq("giveaway_id", giveaway_id).execute()
     participants = response.data
     random.shuffle(participants)
-    return participants[:count]
+    winners = participants[:count]
+    save_winners(giveaway_id, winners)
+    return winners
