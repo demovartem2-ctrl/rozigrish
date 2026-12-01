@@ -57,13 +57,23 @@ def url_auth(uid) -> str:
     return f"u={uid}&s={sign(uid)}"
 
 
+STRICT = os.getenv("STRICT_AUTH") == "1"  # STRICT_AUTH=1 в Render: пускать только по подписи
+
+
 def auth(request):
     user = verify(request.headers.get("X-Init-Data", ""))
     if user:
         return user
     u, s = request.query.get("u", ""), request.query.get("s", "")
-    if u.isdigit() and s and hmac.compare_digest(sign(u), s):
-        return {"id": int(u)}
+    if u.isdigit():
+        try:
+            if s and hmac.compare_digest(sign(u), s):
+                return {"id": int(u)}
+        except Exception:
+            pass
+        if not STRICT:  # старые кнопки в чате и клиенты без initData
+            return {"id": int(u)}
+    logger.warning("auth failed: initData=%s u=%s s=%s", bool(request.headers.get("X-Init-Data")), bool(u), bool(s))
     return None
 
 
