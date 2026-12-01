@@ -5,6 +5,7 @@ import hmac
 import hashlib
 import random
 import asyncio
+import time
 import logging
 import re
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ import pytz
 from urllib.parse import parse_qsl
 from aiohttp import web
 import db
-from aiogram.types import LabeledPrice
+from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton
 
 TOKEN = os.getenv("BOT_TOKEN")
 logger = logging.getLogger(__name__)
@@ -163,11 +164,39 @@ def _add(gid, uid, name):
         return "ok" if _ticket(gid, uid) else "error"  # дубль = уже участвует
 
 
+def _name(u):
+    u = str(u or "").strip()
+    return "@" + u if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", u) else (u or "Участник")
+
+
+def _winners_of(gw):
+    """Сохранённые победители; для «кто первый» без записи берём единственного участника."""
+    winners = gw.get("winners")
+    if winners is None and gw.get("giveaway_type") == "fast_click":
+        r = (db.supabase.table("participants").select("user_id,username")
+             .eq("giveaway_id", gw["id"]).order("id").limit(1).execute())
+        winners = r.data or None
+    return winners
+
+
+def _results(gw, uid):
+    winners = _winners_of(gw)
+    out = {"results_ready": winners is not None, "winners": [], "me_won": False}
+    for i, w in enumerate(winners or []):
+        me = w.get("user_id") == uid
+        out["me_won"] = out["me_won"] or me
+        out["winners"].append({"place": i + 1, "name": _name(w.get("username")), "me": me})
+    cid = str(gw.get("chat_id", ""))
+    if cid.startswith("-100"):
+        out["post_url"] = f"https://t.me/c/{cid[4:]}/{gw.get('message_id')}"
+    return out
+
+
 async def api_giveaway(request):
     user, gw = await _ctx(request)
     count = await asyncio.to_thread(_count, gw["id"])
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
-    return web.json_response({
+    out = {
         "title": gw.get("channel_title") or "Розыгрыш",
         "prize": gw.get("prize"),
         "ends_at": _iso(gw.get("end_time")),
@@ -180,7 +209,10 @@ async def api_giveaway(request):
         "ticket": ticket,
         "channels": [{"id": str(c), "title": str(c), "url": ch_url(c)}
                      for c in (gw.get("required_channels") or [])],
-    })
+    }
+    if gw.get("status") != "active":
+        out.update(await asyncio.to_thread(_results, gw, user["id"]))
+    return web.json_response(out)
 
 
 async def api_check(request):
@@ -225,6 +257,7 @@ async def api_join(request):
 
     if gw.get("giveaway_type") == "fast_click":
         await asyncio.to_thread(db.finish_giveaway, gw["id"])
+        await asyncio.to_thread(db.save_winners, gw["id"], [{"user_id": user["id"], "username": name}])
         who = f"@{user['username']}" if user.get("username") else name
         try:
             await bot.send_message(gw["chat_id"], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {who}", parse_mode="HTML")
@@ -306,6 +339,49 @@ async def api_invoice_chat(request):
     except Exception as e:
         logger.error("send_invoice failed: %s", e)
         return web.json_response({"ok": False, "message": str(e)})
+
+
+def _pending_buttons():
+    r = (db.supabase.table("giveaways").select("*").eq("status", "finished")
+         .or_("result_btn.is.null,result_btn.eq.false").order("id", desc=True).limit(50).execute())
+    return r.data or []
+
+
+def _mark_button(gid):
+    db.supabase.table("giveaways").update({"result_btn": True}).eq("id", gid).execute()
+
+
+async def results_watcher(get_bot):
+    """Когда итоги подведены, заменяет кнопку под постом на «Проверить результат»."""
+    seen = {}
+    me = None
+    while True:
+        try:
+            bot = get_bot()
+            if bot:
+                for gw in await asyncio.to_thread(_pending_buttons):
+                    gid = gw["id"]
+                    if gw.get("winners") is None and gw.get("giveaway_type") != "fast_click":
+                        continue  # итоги ещё не сохранены
+                    first = seen.setdefault(gid, time.time())
+                    if time.time() - first < 25:  # даём планировщику закончить свои правки поста
+                        continue
+                    me = me or await bot.get_me()
+                    try:
+                        await bot.edit_message_reply_markup(
+                            chat_id=gw["chat_id"], message_id=gw["message_id"],
+                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                                [InlineKeyboardButton(text="🏆 Проверить результат",
+                                                      url=f"https://t.me/{me.username}?start=join_{gid}")]
+                            ]))
+                    except Exception as e:
+                        if "not modified" not in str(e).lower():
+                            logger.warning("result button %s: %s", gid, e)
+                    await asyncio.to_thread(_mark_button, gid)
+                    seen.pop(gid, None)
+        except Exception as e:
+            logger.warning("results_watcher: %s", e)
+        await asyncio.sleep(20)
 
 
 def _page(name):
