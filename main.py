@@ -45,7 +45,7 @@ async def handle_create_giveaway(request):
         user_id = user["id"] if user else None
 
         if not user_id:
-            return web.json_response({"status": "error", "message": "❌ Сессия устарела. Отправьте боту /start и нажмите «Создать розыгрыш» заново."})
+            return web.json_response({"status": "error", "message": "❌ Не удалось определить аккаунт. Откройте «Создать розыгрыш» из чата с ботом."})
 
         if int(user_id) != ADMIN_ID and not db.check_active_sub(int(user_id)):
             return web.json_response({"status": "error", "message": "❌ У вас нет активной подписки!"})
