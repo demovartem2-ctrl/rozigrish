@@ -79,6 +79,23 @@ button{touch-action:manipulation}
 @keyframes up{from{opacity:0;transform:translateY(14px)}}
 .rise{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--d,0) * 55ms)}
 .bar{animation:up .6s .2s cubic-bezier(.2,.8,.2,1) backwards}
+.res{text-align:center;margin:8px 0 22px}
+.bdg{width:88px;height:88px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;background:var(--s2);color:var(--mu);animation:bpop .8s cubic-bezier(.3,1.5,.5,1) backwards}
+.bdg.win{background:var(--a);color:#fff;box-shadow:0 14px 34px -10px color-mix(in srgb,var(--a) 70%,transparent)}
+.bdg svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@keyframes bpop{from{transform:scale(.4);opacity:0}}
+.res h2{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.res p{color:var(--mu);margin-top:6px;font-size:15px}
+.wh{font-size:13px;font-weight:600;color:var(--mu);margin:24px 0 10px 2px}
+.wl{display:grid;gap:10px}
+.wr{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--sf);border:1px solid var(--ln)}
+.wr.me{border-color:var(--a);box-shadow:0 0 0 1px var(--a)}
+.wn{width:22px;text-align:center;font-weight:700;color:var(--mu)}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a);font-weight:700}
+.wr b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.wr i{font-style:normal;font-size:12px;font-weight:600;color:var(--a);background:color-mix(in srgb,var(--a) 14%,transparent);padding:3px 9px;border-radius:10px}
+.cf{position:fixed;top:30%;left:50%;width:8px;height:12px;border-radius:2px;pointer-events:none;z-index:9;animation:cfl 1.9s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes cfl{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
 </style>
 </head>
@@ -128,7 +145,7 @@ let spins=0;
 function roll(n){spins++;cube.classList.add('go');const[x,y]=FACE[n];cube.style.transform=`rotateX(${x+720*spins}deg) rotateY(${y+1080*spins}deg)`}
 
 /* API */
-let demo=false,state=null,OFF=0;
+let demo=false,state=null,OFF=0,RES=false;
 async function api(path,body){
   const r=await fetch(API+path+'?g='+encodeURIComponent(GID||'')+'&'+AU,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:body?JSON.stringify(body):undefined});
   if(!r.ok)throw new Error(r.status);return r.json();
@@ -163,7 +180,7 @@ async function check(silent){
   if(!silent)ok(state.channels.every(c=>subs[c.id])?'success':'error');
 }
 $('chk').onclick=()=>check();
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;refreshCount();if(state&&!state.joined&&!busy)check(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;refreshCount();if(state&&!RES&&!state.joined&&!busy)check(true)});
 
 function tick(){
   if(!state.ends_at){$('cd').style.display='none';return}
@@ -174,7 +191,7 @@ function tick(){
 let shownN=0;
 function setPc(n){const from=shownN,t0=performance.now();shownN=n;(function f(t){const k=Math.min(1,(t-t0)/600);$('pc').textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3))).toLocaleString('ru');if(k<1)requestAnimationFrame(f)})(t0)}
 async function refreshCount(){
-  if(demo||busy||!state)return;
+  if(demo||busy||!state||RES)return;
   try{const s=await api('/api/giveaway');setPc(s.participants||0)}catch(e){}
 }
 function showTicket(n){$('tn').textContent='№ '+String(n).padStart(5,'0');$('ticket').classList.add('show')}
@@ -190,12 +207,32 @@ $('go').onclick=async()=>{
   setTimeout(()=>{busy=false;state.joined=true;state.ticket=r.ticket;if(r.participants!=null)setPc(r.participants);showTicket(r.ticket);ok('success');updateBtn()},2700);
 };
 
+const TROPHY='<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',TICKET='<svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8zM14 6v12"/></svg>',CLOCK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>';
+function confetti(){for(let i=0;i<32;i++){const e=document.createElement('i');e.className='cf';const a=Math.random()*6.28,r=80+Math.random()*180;e.style.cssText=`background:${i%3?'var(--a)':'var(--tx)'};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+140}px;--r:${Math.random()*720}deg`;document.body.appendChild(e);setTimeout(()=>e.remove(),1900)}}
+function renderResults(s){
+  const app=$('app'),hd=document.querySelector('.hd');app.innerHTML='';app.appendChild(hd);$('brand').textContent=s.title||'Розыгрыш';
+  const won=!!s.me_won,ready=!!s.results_ready,kind=won?'win':!ready?'wait':s.joined?'lose':'none';
+  const ico={win:TROPHY,lose:TICKET,none:TICKET,wait:CLOCK}[kind];
+  const T={win:['Вы победили!','Поздравляем с победой.'],lose:['В этот раз не повезло','Спасибо за участие. Удачи в следующих розыгрышах.'],none:['Розыгрыш завершён','Вы не участвовали в этом розыгрыше.'],wait:['Итоги подводятся','Результаты скоро появятся в канале.']}[kind];
+  let h=`<section class="res"><div class="bdg ${won?'win':''}">${ico}</div><h2>${T[0]}</h2><p>${T[1]}</p></section>`;
+  h+=`<section class="prize"><small>Приз</small><h2>${esc(s.prize||'')}</h2></section>`;
+  if(s.joined&&s.ticket)h+=`<p class="cnt">Ваш номер: <b>№ ${String(s.ticket).padStart(5,'0')}</b></p>`;
+  const w=s.winners||[];
+  if(ready&&w.length)h+=`<div class="wh">${w.length>1?'Победители':'Победитель'}</div><div class="wl">`+w.map((x,i)=>`<div class="wr rise${x.me?' me':''}" style="--d:${i+4}"><span class="wn">${x.place}</span><span class="av">${esc((x.name.replace('@','')[0]||'?').toUpperCase())}</span><b>${esc(x.name)}</b>${x.me?'<i>это вы</i>':''}</div>`).join('')+'</div>';
+  h+='<p class="cnt">Участников: <b id="pc">0</b></p>';
+  app.insertAdjacentHTML('beforeend',h);
+  [...app.children].forEach((e,i)=>{if(i===0)return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,8))});
+  setPc(s.participants||0);
+  if(s.post_url){const b=$('go');b.disabled=false;b.textContent='Открыть пост';b.onclick=()=>{buzz();tg&&tg.openTelegramLink?tg.openTelegramLink(s.post_url):window.open(s.post_url,'_blank')}}
+  else document.querySelector('.bar').remove();
+  if(won){ok('success');confetti()}
+}
 (async function init(){
   try{state=await api('/api/giveaway')}catch(e){
     if(tg&&tg.initData||Q.get('u')){$('app').innerHTML='<p class="msg">Розыгрыш не найден. Откройте его из поста заново.</p>';$('go').parentNode.remove();return}
     demo=true;state=DEMO;
   }
-  if(state.status&&state.status!=='active'&&!state.joined){$('app').innerHTML='<p class="msg">Розыгрыш уже завершён.</p>';$('go').parentNode.remove();return}
+  if(state.status&&state.status!=='active'){RES=true;renderResults(state);return}
   $('prize').textContent=state.prize||'Приз';$('brand').textContent=state.title||'Розыгрыш';setPc(state.participants||0);
   OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;tick();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refreshCount()},10000);
   if(state.joined){showTicket(state.ticket);state.channels.forEach(c=>subs[c.id]=true);roll(3)}
