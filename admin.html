@@ -113,7 +113,7 @@ input:focus{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
   <p class="lead">Выдача и отзыв подписки. Доступно только администратору.</p>
-  <div class="fld"><label for="uid">Telegram ID пользователя</label><input id="uid" inputmode="numeric" placeholder="123456789" autocomplete="off"></div>
+  <div class="fld"><label for="uid">ID или @username</label><input id="uid" placeholder="Любой ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="fld"><label>Срок</label><div class="cps" id="cps"></div><input id="dn" type="number" inputmode="numeric" min="1" max="36500" placeholder="Или своё число дней"></div>
   <div class="two"><button class="btn" id="gv">Выдать подписку</button><button class="btn ghost" id="rv">Забрать</button></div>
   <h3 class="sh">Подписки</h3><div class="lst" id="lst"></div>
@@ -187,7 +187,7 @@ async function load(){
     $('lst').querySelectorAll('.ur').forEach(b=>b.onclick=()=>{$('uid').value=b.dataset.id;buzz();window.scrollTo({top:0,behavior:'smooth'})});
   }catch(e){$('lst').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить список')+'</p>'}
 }
-function uidv(){const v=$('uid').value.trim();if(!/^\d{5,}$/.test(v)){toast('Введите числовой Telegram ID',1);$('uid').focus();return null}return +v}
+function uidv(){const v=$('uid').value.trim();if(!v){toast('Введите ID или @username',1);$('uid').focus();return null}return v}
 $('gv').onclick=async()=>{const u=uidv();if(!u)return;const b=$('gv');b.disabled=true;buzz('medium');
   try{const j=await api('/api/admin/grant',{user_id:u,days});if(!j.ok)throw new Error(j.message||'Ошибка');toast('Подписка до '+fmt(j.until)+(j.notified?'':'. Пользователь не получил уведомление'));try{H&&H.notificationOccurred('success')}catch(e){}load()}
   catch(e){toast(e.message==='forbidden'?'Доступ только для администратора':(e.message||'Не удалось выдать'),1)}
