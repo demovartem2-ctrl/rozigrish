@@ -97,6 +97,11 @@ input:focus{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a
 .cdot.on{box-shadow:0 0 0 2px var(--sf),0 0 0 4px var(--a)}
 .cdot input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);padding:0;border:0;opacity:0;cursor:pointer}
 .pop .hx{flex:1;min-width:0;width:auto;padding:8px 10px;border-radius:10px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.sc{padding:14px;border-radius:14px;background:var(--sf);border:1px solid var(--ln)}
+.sc b{display:block;font-size:24px;letter-spacing:-.02em}.sc span{font-size:13px;color:var(--mu)}
+.mini{padding:7px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--s2);color:var(--tx);font-family:inherit;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;transition:transform .15s}
+.mini:active{transform:scale(.95)}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
 </style>
 </head>
@@ -112,11 +117,16 @@ input:focus{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a
       <input type="file" id="wpf" accept="image/*" class="hid">
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
-  <p class="lead">Выдача и отзыв подписки. Доступно только администратору.</p>
-  <div class="fld"><label for="uid">ID или @username</label><input id="uid" placeholder="Любой ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-  <div class="fld"><label>Срок</label><div class="cps" id="cps"></div><input id="dn" type="number" inputmode="numeric" min="1" max="36500" placeholder="Или своё число дней"></div>
-  <div class="two"><button class="btn" id="gv">Выдать подписку</button><button class="btn ghost" id="rv">Забрать</button></div>
-  <h3 class="sh">Подписки</h3><div class="lst" id="lst"></div>
+  <p class="lead">Пожертвования, организаторы и блокировки. Доступно только администратору.</p>
+  <div class="seg" id="tabs" style="margin-bottom:18px"><i class="th"></i><button data-v="don">Пожертвования</button><button data-v="org">Организаторы</button><button data-v="ban">Блокировки</button></div>
+  <div id="p-don"><div class="sg" id="dt"></div><h3 class="sh">Последние пожертвования</h3><div class="lst" id="dl"></div></div>
+  <div id="p-org" class="hid"><div class="sg" id="tot"></div><h3 class="sh">Организаторы по числу розыгрышей</h3><div class="lst" id="org"></div></div>
+  <div id="p-ban" class="hid">
+    <div class="fld"><label for="bid">ID или @username</label><input id="bid" placeholder="Любой ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button class="btn" id="bn">Запретить участвовать</button>
+    <p class="mt">Заблокированный не сможет участвовать ни в одном розыгрыше. Из идущих розыгрышей его участие убирается.</p>
+    <h3 class="sh">Заблокированы</h3><div class="lst" id="bls"></div>
+  </div>
 </main>
 
 <div class="toast" id="toast"></div>
@@ -174,27 +184,34 @@ document.addEventListener('click',e=>{if(!$('pop').contains(e.target))$('pop').c
 let tt;function toast(m,err){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);if(err&&H)try{H.notificationOccurred('error')}catch(e){}}
 async function api(p,body){const r=await fetch(p+'?'+AU,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:body?JSON.stringify(body):undefined});if(r.status===401||r.status===403)throw new Error('forbidden');if(!r.ok)throw new Error(r.status);return r.json()}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const PR=[[1,'1 день'],[7,'7 дней'],[30,'30 дней'],[365,'Год'],[36500,'Навсегда']];
-let days=30;
-$('cps').innerHTML=PR.map(([d,t])=>`<button class="cp" data-d="${d}">${t}</button>`).join('');
-function pickDays(d,fromInput){days=d;document.querySelectorAll('.cp').forEach(b=>b.classList.toggle('on',+b.dataset.d===d));if(!fromInput)$('dn').value=''}
-document.querySelectorAll('.cp').forEach(b=>b.onclick=()=>{pickDays(+b.dataset.d);buzz()});pickDays(30);
-$('dn').oninput=()=>{const v=parseInt($('dn').value,10);if(v>0)pickDays(Math.min(v,36500),1);else document.querySelectorAll('.cp').forEach(b=>b.classList.remove('on'))};
-const fmt=iso=>{const d=new Date(iso);return d.getFullYear()>2100?'навсегда':d.toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'})};
-async function load(){
-  try{const j=await api('/api/admin/subs');
-    $('lst').innerHTML=j.items.length?j.items.map(u=>`<button class="ur" data-id="${u.id}"><span><b>${esc(u.name||u.id)}</b><em>ID ${u.id} · ${u.active?'до':'истекла'} ${fmt(u.until)}</em></span><i class="${u.active?'on':''}">${u.active?'Активна':'Нет'}</i></button>`).join(''):'<p class="mt">Пока никому не выдано</p>';
-    $('lst').querySelectorAll('.ur').forEach(b=>b.onclick=()=>{$('uid').value=b.dataset.id;buzz();window.scrollTo({top:0,behavior:'smooth'})});
-  }catch(e){$('lst').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить список')+'</p>'}
+const loaded={don:1};
+seg($('tabs'),0,v=>{['don','org','ban'].forEach(k=>$('p-'+k).classList.toggle('hid',k!==v));if(!loaded[v]){loaded[v]=1;v==='org'?loadOrg():loadBans()}});
+const plr=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c};
+async function loadOrg(){
+  try{const j=await api('/api/admin/stats'),t=j.totals;
+    $('tot').innerHTML=[[t.giveaways,'всего розыгрышей'],[t.active,'идёт сейчас'],[t.participants,'участий всего'],[t.scheduled,'запланировано']].map(([n,l])=>`<div class="sc"><b>${n}</b><span>${l}</span></div>`).join('');
+    $('org').innerHTML=j.creators.length?j.creators.map(c=>`<div class="ur"><span><b>${esc(c.name||c.id)}</b><em>ID ${c.id}${c.active?' · сейчас идёт: '+c.active:''}</em></span><i class="on">${c.count} ${plr(c.count,'розыгрыш','розыгрыша','розыгрышей')}</i></div>`).join(''):'<p class="mt">Пока нет розыгрышей</p>';
+  }catch(e){$('org').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить')+'</p>'}
 }
-function uidv(){const v=$('uid').value.trim();if(!v){toast('Введите ID или @username',1);$('uid').focus();return null}return v}
-$('gv').onclick=async()=>{const u=uidv();if(!u)return;const b=$('gv');b.disabled=true;buzz('medium');
-  try{const j=await api('/api/admin/grant',{user_id:u,days});if(!j.ok)throw new Error(j.message||'Ошибка');toast('Подписка до '+fmt(j.until)+(j.notified?'':'. Пользователь не получил уведомление'));try{H&&H.notificationOccurred('success')}catch(e){}load()}
-  catch(e){toast(e.message==='forbidden'?'Доступ только для администратора':(e.message||'Не удалось выдать'),1)}
-  b.disabled=false};
-$('rv').onclick=()=>{const u=uidv();if(!u)return;const go=async ok=>{if(!ok)return;try{const j=await api('/api/admin/revoke',{user_id:u});if(!j.ok)throw new Error();toast('Подписка отозвана');load()}catch(e){toast('Не удалось отозвать',1)}};
-  tg&&tg.showConfirm?tg.showConfirm('Забрать подписку у '+u+'?',go):go(confirm('Забрать подписку у '+u+'?'))};
-load();
+async function loadBans(){
+  try{const j=await api('/api/admin/bans');
+    $('bls').innerHTML=j.items.length?j.items.map(u=>`<div class="ur"><span><b>${esc(u.name||u.id)}</b><em>ID ${u.id}</em></span><button class="mini" data-id="${u.id}">Снять</button></div>`).join(''):'<p class="mt">Никто не заблокирован</p>';
+    $('bls').querySelectorAll('.mini').forEach(b=>b.onclick=()=>doBan(b.dataset.id,false));
+  }catch(e){$('bls').innerHTML='<p class="mt">Не удалось загрузить список</p>'}
+}
+async function doBan(u,ban){
+  try{const j=await api('/api/admin/ban',{user_id:u,ban});if(!j.ok)throw new Error(j.message||'Ошибка');toast(ban?'Участие запрещено':'Блокировка снята');loadBans()}
+  catch(e){toast(e.message==='forbidden'?'Доступ только для администратора':(e.message||'Не удалось'),1)}
+}
+$('bn').onclick=()=>{const v=$('bid').value.trim();if(!v){toast('Введите ID или @username',1);return}doBan(v,true);$('bid').value=''};
+const fmtD=iso=>iso?new Date(iso).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+async function loadDon(){
+  try{const j=await api('/api/admin/donations'),t=j.totals;
+    $('dt').innerHTML=[[t.stars+' ⭐','получено всего'],[t.count,'пожертвований'],[t.donors,'человек поддержали']].map(([n,l])=>`<div class="sc"><b>${n}</b><span>${l}</span></div>`).join('');
+    $('dl').innerHTML=j.items.length?j.items.map(d=>`<div class="ur"><span><b>${esc(d.name||d.id)}</b><em>ID ${d.id} · ${fmtD(d.at)}</em></span><i class="on">${d.stars} ⭐</i></div>`).join(''):'<p class="mt">Пока нет пожертвований</p>';
+  }catch(e){$('dl').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить')+'</p>'}
+}
+loadDon();
 [...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
 </script>
 </body>
