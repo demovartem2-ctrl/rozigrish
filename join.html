@@ -218,6 +218,8 @@ function renderList(){
 function updateBtn(){
   const all=state.channels.every(c=>subs[c.id]===true),b=$('go');
   if(state.joined){b.disabled=true;b.textContent='Вы участвуете'}
+  else if(state.banned){b.disabled=true;b.textContent='Участие недоступно'}
+  else if(state.closed){b.disabled=true;b.textContent='Приём участников закрыт'}
   else if(busy){}
   else{b.disabled=!all;b.textContent=all?'Участвовать':'Подпишитесь на каналы'}
 }
