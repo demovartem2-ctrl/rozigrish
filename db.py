@@ -92,7 +92,117 @@ def get_random_winners(giveaway_id: int, count: int):
         return saved
     response = supabase.table("participants").select("user_id, username").eq("giveaway_id", giveaway_id).execute()
     participants = response.data
+    try:  # забаненные не могут выиграть, даже если запретили уже после участия
+        b = (supabase.table("bans").select("user_id")
+             .or_(f"giveaway_id.is.null,giveaway_id.eq.{int(giveaway_id)}").execute().data or [])
+        banned = {x["user_id"] for x in b}
+        participants = [p for p in participants if p["user_id"] not in banned]
+    except Exception:
+        pass
     random.shuffle(participants)
     winners = participants[:count]
     save_winners(giveaway_id, winners)
     return winners
+
+
+# --- ЗАПРЕТ УЧАСТИЯ (бан) ---
+def is_banned(giveaway_id: int, user_id: int) -> bool:
+    """True, если пользователю запрещено участвовать (во всех розыгрышах или в этом)."""
+    try:
+        r = (supabase.table("bans").select("id").eq("user_id", user_id)
+             .or_(f"giveaway_id.is.null,giveaway_id.eq.{int(giveaway_id)}").limit(1).execute())
+        return bool(r.data)
+    except Exception:
+        return False
+
+def _ban_filter(q, user_id, giveaway_id):
+    q = q.eq("user_id", user_id)
+    return q.is_("giveaway_id", "null") if giveaway_id is None else q.eq("giveaway_id", giveaway_id)
+
+def ban_user(user_id: int, giveaway_id: int | None = None) -> bool:
+    try:
+        if _ban_filter(supabase.table("bans").select("id"), user_id, giveaway_id).limit(1).execute().data:
+            return True
+        supabase.table("bans").insert({"user_id": user_id, "giveaway_id": giveaway_id}).execute()
+        return True
+    except Exception:
+        return False
+
+def unban_user(user_id: int, giveaway_id: int | None = None) -> bool:
+    try:
+        _ban_filter(supabase.table("bans").delete(), user_id, giveaway_id).execute()
+        return True
+    except Exception:
+        return False
+
+def list_bans(giveaway_id: int | None = None) -> list:
+    try:
+        q = supabase.table("bans").select("user_id")
+        q = q.is_("giveaway_id", "null") if giveaway_id is None else q.eq("giveaway_id", giveaway_id)
+        return [x["user_id"] for x in (q.execute().data or [])]
+    except Exception:
+        return []
+
+def remove_participant(giveaway_id: int, user_id: int):
+    try:
+        supabase.table("participants").delete().eq("giveaway_id", giveaway_id).eq("user_id", user_id).execute()
+    except Exception:
+        pass
+
+def remove_participant_everywhere(user_id: int):
+    """Глобальный бан: убирает пользователя из всех идущих розыгрышей."""
+    for g in get_all_active_giveaways() or []:
+        remove_participant(g["id"], user_id)
+
+def set_closed(giveaway_id: int, closed: bool):
+    """Пауза/возобновление приёма участников (нужна колонка giveaways.entries_closed)."""
+    supabase.table("giveaways").update({"entries_closed": bool(closed)}).eq("id", giveaway_id).execute()
+
+# --- ОТЛОЖЕННАЯ ПУБЛИКАЦИЯ ---
+def add_scheduled(row: dict):
+    r = supabase.table("scheduled_giveaways").insert(row).execute()
+    return r.data[0]["id"] if r.data else None
+
+def get_due_scheduled(now_iso: str) -> list:
+    r = (supabase.table("scheduled_giveaways").select("*").eq("status", "pending")
+         .lte("publish_at", now_iso).order("publish_at").limit(20).execute())
+    return r.data or []
+
+def update_scheduled(sid: int, fields: dict, only_status: str | None = None) -> bool:
+    q = supabase.table("scheduled_giveaways").update(fields).eq("id", sid)
+    if only_status:
+        q = q.eq("status", only_status)
+    return bool(q.execute().data)
+
+def list_scheduled(creator_id: int) -> list:
+    try:
+        r = (supabase.table("scheduled_giveaways").select("*").eq("creator_id", creator_id)
+             .eq("status", "pending").order("publish_at").execute())
+        return r.data or []
+    except Exception:
+        return []
+
+
+# --- ПОЖЕРТВОВАНИЯ (Telegram Stars) ---
+def add_donation(user_id: int, username: str | None, stars: int, charge_id: str | None = None) -> bool:
+    try:
+        supabase.table("donations").insert({
+            "user_id": user_id, "username": username, "stars": stars, "charge_id": charge_id
+        }).execute()
+        return True
+    except Exception:  # в т.ч. повторная запись того же платежа (charge_id уникален)
+        return False
+
+def list_donations(limit: int = 30) -> list:
+    try:
+        r = supabase.table("donations").select("*").order("id", desc=True).limit(limit).execute()
+        return r.data or []
+    except Exception:
+        return []
+
+def donation_totals() -> dict:
+    try:
+        rows = supabase.table("donations").select("user_id,stars").limit(10000).execute().data or []
+    except Exception:
+        rows = []
+    return {"stars": sum(r["stars"] for r in rows), "count": len(rows), "donors": len({r["user_id"] for r in rows})}
