@@ -126,6 +126,11 @@ button{touch-action:manipulation}
     <div class="rw open" id="rwWin"><div><div class="in"><div class="step"><button id="m" aria-label="Меньше">−</button><span><span id="wn">1</span> <span id="wl">победитель</span></span><button id="p" aria-label="Больше">+</button></div></div></div></div>
   </div>
 
+  <div class="fld"><label>Когда опубликовать</label>
+    <div class="seg" id="s0"><i class="th"></i><button data-v="now">Сразу</button><button data-v="at">В указанное время</button></div>
+    <div class="rw" id="rwPb"><div><div class="in"><input id="pt" type="time"><p class="hint">Время по Москве. Итоги всегда будут позже публикации: если время итогов раньше, они перенесутся на следующие сутки.</p></div></div></div>
+  </div>
+
   <div class="fld"><label>Когда завершить</label>
     <div class="seg" id="s2"><i class="th"></i><button data-v="time">По времени</button><button data-v="participants">По числу</button><button data-v="both">Оба</button></div>
     <div class="rw open" id="rwTm"><div><div class="in"><input id="tm" type="time"><p class="hint">Время по Москве. Если сегодня оно уже прошло, завершится завтра.</p></div></div></div>
@@ -137,12 +142,14 @@ button{touch-action:manipulation}
     <div class="chips" id="chips"></div>
     <p class="hint">Если подписки не нужны, оставьте пусто: участвовать смогут все.</p></div>
 
+  <div class="card plan hid" id="plan" style="margin-top:6px"></div>
+
   <div class="pv"><h3>Так будет выглядеть пост</h3>
     <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk">🎁 Участвовать</div></div></div>
 </main>
 <div class="bar"><button class="btn" id="go">Опубликовать</button></div>
 <div class="toast" id="toast"></div>
-<div class="done" id="done"><div class="ring"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></div><h2>Розыгрыш опубликован</h2><p>Пост уже в вашем канале.</p><button class="btn" id="ok">Готово</button></div>
+<div class="done" id="done"><div class="ring"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></div><h2 id="dh">Розыгрыш опубликован</h2><p id="dp">Пост уже в вашем канале.</p><button class="btn" id="ok">Готово</button></div>
 
 <script>
 const tg=window.Telegram&&Telegram.WebApp,H=tg&&tg.HapticFeedback,$=id=>document.getElementById(id),root=document.documentElement;
@@ -197,9 +204,29 @@ $('ap').onclick=e=>{e.stopPropagation();$('pop').classList.toggle('on')};
 document.addEventListener('click',e=>{if(!$('pop').contains(e.target))$('pop').classList.remove('on')});
 
 /* форма */
-const S={type:'random',end:'time',win:1,chans:[]};
+const S={type:'random',end:'time',win:1,chans:[],pub:'now'};
+const DAY=['сегодня','завтра','послезавтра'],hm=v=>{const[a,b]=v.split(':').map(Number);return a*60+b};
+function mskNow(){const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());const g=t=>+p.find(x=>x.type===t).value;return(g('hour')%24)*60+g('minute')}
+function dur(m){const h=Math.floor(m/60),k=m%60;return((h?h+' ч ':'')+(k?k+' мин':'')).trim()||'0 мин'}
+function plan(){
+  const el=$('plan'),now=mskNow();let pub=0,L=[];
+  if(S.pub==='at'){
+    if(!$('pt').value){el.classList.add('hid');return}
+    pub=(((hm($('pt').value)-now)%1440)+1440)%1440||1440;
+    L.push('📤 Публикация: '+DAY[Math.floor((now+pub)/1440)]+' в '+$('pt').value);
+  }else L.push('📤 Публикация: сразу');
+  if(S.end!=='participants'&&$('tm').value){
+    const d=(((hm($('tm').value)-(now+pub))%1440)+1440)%1440||1440,tot=pub+d;
+    L.push('🏁 Итоги: '+DAY[Math.floor((now+tot)/1440)]+' в '+$('tm').value);
+    L.push('⏱ Розыгрыш продлится '+dur(d));
+  }
+  if(L.length<2&&S.pub!=='at'){el.classList.add('hid');return}
+  el.innerHTML='<b>График</b>'+L.map(x=>'<p>'+x+'</p>').join('');el.classList.remove('hid');
+}
+['tm','pt'].forEach(i=>{$(i).oninput=plan;$(i).onchange=plan});
 seg($('s1'),0,v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random');draw()});
-seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v!=='participants');$('rwTp').classList.toggle('open',v!=='time')});
+seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v!=='participants');$('rwTp').classList.toggle('open',v!=='time');plan()});
+seg($('s0'),0,v=>{S.pub=v;$('rwPb').classList.toggle('open',v==='at');$('go').textContent=v==='at'?'Запланировать':'Опубликовать';plan()});
 function plural(n){return n%10===1&&n%100!==11?'победитель':(n%10>1&&n%10<5&&(n%100<10||n%100>20))?'победителя':'победителей'}
 function win(d){S.win=Math.min(50,Math.max(1,S.win+d));$('wn').textContent=S.win;$('wl').textContent=plural(S.win);buzz();draw()}
 $('m').onclick=()=>win(-1);$('p').onclick=()=>win(1);
@@ -217,6 +244,7 @@ function draw(){
   $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
   $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', ')):'';
   $('pc').style.display=S.chans.length?'':'none';
+  plan();
 }
 ['tx','pz'].forEach(i=>$(i).oninput=draw);draw();
 
@@ -227,18 +255,19 @@ $('go').onclick=async()=>{
   const ch=norm($('ch').value),pz=$('pz').value.trim();
   if(!ch)return bad('ch','Укажите канал для публикации');
   if(!pz)return bad('pz','Укажите, что разыгрываем');
+  if(S.pub==='at'&&!$('pt').value)return bad('pt','Укажите время публикации');
   if(S.end!=='participants'&&!$('tm').value)return bad('tm','Укажите время завершения');
   const tp=parseInt($('tp').value,10);
   if(S.end!=='time'&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
-  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:S.end==='participants'?'':$('tm').value,targetPart:S.end==='time'?null:tp,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!'};
+  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:S.end==='participants'?'':$('tm').value,targetPart:S.end==='time'?null:tp,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!',publishMode:S.pub,publishTime:S.pub==='at'?$('pt').value:''};
   const b=$('go');b.disabled=true;b.textContent='Публикуем…';buzz('medium');
   try{
     const r=await fetch('/api/create_giveaway?'+AU,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(d)});
     const j=await r.json();
-    if(j.status==='ok'){try{H&&H.notificationOccurred('success')}catch(e){}$('done').classList.add('on');return}
+    if(j.status==='ok'){try{H&&H.notificationOccurred('success')}catch(e){}const pl=j.plan||{};$('dh').textContent=j.scheduled?'Розыгрыш запланирован':'Розыгрыш опубликован';$('dp').textContent=(j.scheduled?'Публикация: '+pl.publish+'.':'Пост уже в вашем канале.')+(pl.end?' Итоги: '+pl.end+'.':'');$('done').classList.add('on');return}
     toast(j.message||'Не удалось опубликовать',1);
   }catch(e){toast('Нет связи с сервером. Попробуйте ещё раз',1)}
-  b.disabled=false;b.textContent='Опубликовать';
+  b.disabled=false;b.textContent=S.pub==='at'?'Запланировать':'Опубликовать';
 };
 $('ok').onclick=()=>tg?tg.close():location.reload();
 [...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
