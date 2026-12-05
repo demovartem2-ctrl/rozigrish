@@ -405,6 +405,31 @@ def _admin(request):
     return user
 
 
+async def resolve_user(bot, v):
+    """Любой положительный числовой ID как есть; @username ищем среди участников розыгрышей."""
+    v = re.sub(r"^(https?://)?t\.me/", "", str(v or "").strip()).lstrip("@")
+    if re.fullmatch(r"\d{1,19}", v):
+        return int(v) or None
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", v):
+        def q():
+            for name in (v, v.lower()):
+                r = db.supabase.table("participants").select("user_id").eq("username", name).limit(1).execute()
+                if r.data:
+                    return r.data[0]["user_id"]
+            return None
+        uid = await asyncio.to_thread(q)
+        if uid:
+            return uid
+        try:
+            return (await bot.get_chat("@" + v)).id
+        except Exception:
+            return None
+    return None
+
+
+NOT_FOUND = "Не нашёл пользователя. Введите числовой ID. По @username находятся только участники розыгрышей этого бота."
+
+
 def grant(uid, days):
     """Выдаёт или продлевает подписку на days дней, возвращает новую дату окончания."""
     base = datetime.now(timezone.utc)
@@ -454,30 +479,37 @@ async def api_admin_subs(request):
 
 async def api_admin_grant(request):
     _admin(request)
+    bot = request.app["get_bot"]()
     try:
         d = await request.json()
-        uid, days = int(d.get("user_id")), int(d.get("days"))
+        days = int(d.get("days"))
     except Exception:
         return web.json_response({"ok": False, "message": "Неверные данные"})
-    if uid <= 0 or not 1 <= days <= 36500:
-        return web.json_response({"ok": False, "message": "Неверные данные"})
+    uid = await resolve_user(bot, d.get("user_id"))
+    if not uid:
+        return web.json_response({"ok": False, "message": NOT_FOUND})
+    if not 1 <= days <= 36500:
+        return web.json_response({"ok": False, "message": "Неверное число дней"})
     until = await asyncio.to_thread(grant, uid, days)
     notified = True
     try:
-        await request.app["get_bot"]().send_message(uid, f"🎁 Администратор выдал вам подписку до {until:%d.%m.%Y}.")
+        await bot.send_message(uid, f"🎁 Администратор выдал вам подписку до {until:%d.%m.%Y}.")
     except Exception:
         notified = False
-    return web.json_response({"ok": True, "until": until.isoformat(), "notified": notified})
+    return web.json_response({"ok": True, "user_id": uid, "until": until.isoformat(), "notified": notified})
 
 
 async def api_admin_revoke(request):
     _admin(request)
     try:
-        uid = int((await request.json()).get("user_id"))
+        d = await request.json()
     except Exception:
         return web.json_response({"ok": False, "message": "Неверные данные"})
+    uid = await resolve_user(request.app["get_bot"](), d.get("user_id"))
+    if not uid:
+        return web.json_response({"ok": False, "message": NOT_FOUND})
     await asyncio.to_thread(db.set_subscription, uid, datetime.now(timezone.utc).isoformat())
-    return web.json_response({"ok": True})
+    return web.json_response({"ok": True, "user_id": uid})
 
 
 def _page(name):
