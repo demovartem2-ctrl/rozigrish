@@ -205,6 +205,8 @@ async def api_giveaway(request):
         "target": gw.get("target_participants"),
         "participants": count or 0,
         "status": gw.get("status"),
+        "closed": bool(gw.get("entries_closed")),
+        "banned": await asyncio.to_thread(db.is_banned, gw["id"], user["id"]),
         "joined": ticket is not None,
         "ticket": ticket,
         "channels": [{"id": str(c), "title": str(c), "url": ch_url(c)}
@@ -228,6 +230,11 @@ async def api_join(request):
 
     if gw.get("status") != "active":
         return fail("Розыгрыш уже завершён")
+
+    if gw.get("entries_closed"):
+        return fail("Организатор приостановил приём участников")
+    if await asyncio.to_thread(db.is_banned, gw["id"], user["id"]):
+        return fail("Вам запрещено участвовать в этом розыгрыше")
 
     res = await _subscribed(bot, user["id"], gw.get("required_channels") or [])
     if any(v is False for v in res.values()):
@@ -267,78 +274,11 @@ async def api_join(request):
     return web.json_response({"ok": True, "ticket": ticket, "dice": dice, "participants": n})
 
 
-PLANS = {
-    "1day": {"days": 1, "stars": 150, "title": "Подписка на 1 день", "label": "1 день"},
-    "7days": {"days": 7, "stars": 500, "title": "Подписка на 7 дней", "label": "7 дней"},
-    "30days": {"days": 30, "stars": 1500, "title": "Подписка на 30 дней", "label": "30 дней"},
-    "forever": {"days": 36500, "stars": 3000, "title": "Подписка навсегда", "label": "навсегда"},
-}
-
-
 def _user(request):
     user = auth(request)
     if not user:
         raise web.HTTPUnauthorized()
     return user
-
-
-async def api_sub_status(request):
-    uid = _user(request)["id"]
-    if uid == request.app["admin_id"]:
-        return web.json_response({"active": True, "admin": True, "until": None})
-    sub = await asyncio.to_thread(db.get_subscription, uid)
-    active = await asyncio.to_thread(db.check_active_sub, uid)
-    return web.json_response({"active": bool(active), "admin": False,
-                              "until": (sub or {}).get("sub_until")})
-
-
-async def api_invoice(request):
-    user = _user(request)
-    try:
-        plan = (await request.json()).get("plan")
-    except Exception:
-        plan = None
-    p = PLANS.get(plan)
-    if not p:
-        return web.json_response({"ok": False, "message": "Неверный тариф"})
-    try:
-        link = await request.app["get_bot"]().create_invoice_link(
-            title=p["title"],
-            description=f"Доступ к созданию розыгрышей: {p['label']}",
-            payload=f"sub_{user['id']}_{plan}",
-            provider_token="",
-            currency="XTR",
-            prices=[LabeledPrice(label=p["title"], amount=p["stars"])],
-        )
-        return web.json_response({"ok": True, "link": link})
-    except Exception as e:
-        return web.json_response({"ok": False, "message": str(e)})
-
-
-async def api_invoice_chat(request):
-    user = _user(request)
-    try:
-        plan = (await request.json()).get("plan")
-    except Exception:
-        plan = None
-    p = PLANS.get(plan)
-    if not p:
-        return web.json_response({"ok": False, "message": "Неверный тариф"})
-    try:
-        await request.app["get_bot"]().send_invoice(
-            chat_id=user["id"],
-            title=p["title"],
-            description=f"Доступ к созданию розыгрышей: {p['label']}",
-            payload=f"sub_{user['id']}_{plan}",
-            provider_token="",
-            currency="XTR",
-            prices=[LabeledPrice(label=p["title"], amount=p["stars"])],
-            start_parameter="sub_payment",
-        )
-        return web.json_response({"ok": True})
-    except Exception as e:
-        logger.error("send_invoice failed: %s", e)
-        return web.json_response({"ok": False, "message": str(e)})
 
 
 def _pending_buttons():
@@ -430,86 +370,236 @@ async def resolve_user(bot, v):
 NOT_FOUND = "Не нашёл пользователя. Введите числовой ID. По @username находятся только участники розыгрышей этого бота."
 
 
-def grant(uid, days):
-    """Выдаёт или продлевает подписку на days дней, возвращает новую дату окончания."""
-    base = datetime.now(timezone.utc)
-    cur = db.get_subscription(uid)
-    if cur and cur.get("sub_until"):
-        try:
-            old = datetime.fromisoformat(cur["sub_until"].replace("Z", "+00:00"))
-            if old.tzinfo is None:
-                old = old.replace(tzinfo=timezone.utc)
-            if old > base:
-                base = old
-        except Exception:
-            pass
-    until = base + timedelta(days=days)
-    db.set_subscription(uid, until.isoformat())
-    return until
+# ---------- организатор: «Мои розыгрыши» ----------
+def _strict(request):
+    user = auth_strict(request)
+    if not user:
+        raise web.HTTPUnauthorized()
+    return user
 
 
-async def api_admin_subs(request):
-    _admin(request)
+async def _uname(bot, uid):
+    try:
+        c = await asyncio.wait_for(bot.get_chat(uid), 3)
+        return ("@" + c.username) if c.username else (c.full_name or None)
+    except Exception:
+        return None
+
+
+def _post_url(gw):
+    cid = str(gw.get("chat_id", ""))
+    return f"https://t.me/c/{cid[4:]}/{gw.get('message_id')}" if cid.startswith("-100") else None
+
+
+async def _owned(request, gid):
+    """Розыгрыш доступен его организатору и админу."""
+    user = _strict(request)
+    gw = await asyncio.to_thread(_giveaway, gid)
+    if not gw or (gw.get("creator_id") != user["id"] and user["id"] != request.app["admin_id"]):
+        raise web.HTTPNotFound()
+    return user, gw
+
+
+async def _json(request):
+    try:
+        return await request.json()
+    except Exception:
+        return {}
+
+
+async def api_my(request):
+    uid = _strict(request)["id"]
 
     def q():
-        r = db.supabase.table("user_subscriptions").select("*").order("sub_until", desc=True).limit(30).execute()
-        return r.data or []
+        gs = (db.supabase.table("giveaways").select("*").eq("creator_id", uid)
+              .order("id", desc=True).limit(40).execute().data or [])
+        total = (db.supabase.table("giveaways").select("id", count="exact", head=True)
+                 .eq("creator_id", uid).execute().count)
+        return gs, (total if total is not None else len(gs)), db.list_scheduled(uid)
 
-    rows = await asyncio.to_thread(q)
+    gs, total, sched = await asyncio.to_thread(q)
+    counts = await asyncio.gather(*[asyncio.to_thread(_count, g["id"]) for g in gs])
+    items = [{"id": g["id"], "title": g.get("channel_title") or "Канал", "prize": g.get("prize"),
+              "status": g.get("status"), "participants": counts[i], "closed": bool(g.get("entries_closed")),
+              "ends_at": _iso(g.get("end_time")), "post_url": _post_url(g)} for i, g in enumerate(gs)]
+    return web.json_response({
+        "total": total, "active": sum(1 for g in gs if g.get("status") == "active"), "items": items,
+        "scheduled": [{"id": s["id"], "title": s.get("channel_title"), "prize": s.get("prize"),
+                       "publish_at": _iso(s.get("publish_at")), "end_at": _iso(s.get("end_time"))} for s in sched]})
+
+
+async def api_my_participants(request):
+    try:
+        gid = int(request.query.get("g", ""))
+    except ValueError:
+        raise web.HTTPBadRequest()
+    user, gw = await _owned(request, gid)
+
+    def q():
+        rows = (db.supabase.table("participants").select("id,user_id,username").eq("giveaway_id", gid)
+                .order("id", desc=True).limit(300).execute().data or [])
+        return rows, db.list_bans(gid)
+
+    rows, banned = await asyncio.to_thread(q)
+    bot = request.app["get_bot"]()
+    names = await asyncio.gather(*[_uname(bot, b) for b in banned[:10]])
+    return web.json_response({
+        "status": gw.get("status"), "closed": bool(gw.get("entries_closed")),
+        "items": [{"user_id": r["user_id"], "name": _name(r.get("username")), "ticket": r["id"]} for r in rows],
+        "banned": [{"user_id": b, "name": names[i] if i < len(names) else None} for i, b in enumerate(banned)]})
+
+
+async def api_my_ban(request):
+    d = await _json(request)
+    try:
+        gid, uid = int(d.get("g")), int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "message": "Неверные данные"})
+    await _owned(request, gid)
+    if d.get("ban"):
+        ok = await asyncio.to_thread(db.ban_user, uid, gid)
+        await asyncio.to_thread(db.remove_participant, gid, uid)
+    else:
+        ok = await asyncio.to_thread(db.unban_user, uid, gid)
+    return web.json_response({"ok": ok, "message": None if ok else "Не удалось сохранить: нужна таблица bans (SQL из инструкции)"})
+
+
+async def api_my_close(request):
+    d = await _json(request)
+    try:
+        gid = int(d.get("g"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "message": "Неверные данные"})
+    await _owned(request, gid)
+    try:
+        await asyncio.to_thread(db.set_closed, gid, bool(d.get("closed")))
+    except Exception:
+        return web.json_response({"ok": False, "message": "Не удалось: нужна колонка entries_closed (SQL из инструкции)"})
+    return web.json_response({"ok": True})
+
+
+async def api_my_cancel(request):
+    user = _strict(request)
+    d = await _json(request)
+    try:
+        sid = int(d.get("id"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False})
+
+    def q():
+        r = db.supabase.table("scheduled_giveaways").select("creator_id").eq("id", sid).execute().data
+        if not r or (r[0]["creator_id"] != user["id"] and user["id"] != request.app["admin_id"]):
+            return False
+        return db.update_scheduled(sid, {"status": "cancelled"}, "pending")
+
+    return web.json_response({"ok": await asyncio.to_thread(q)})
+
+
+# ---------- админ: статистика и блокировки ----------
+async def api_admin_stats(request):
+    _admin(request)
     bot = request.app["get_bot"]()
 
-    async def uname(uid):
+    def q():
+        rows = db.supabase.table("giveaways").select("creator_id,status").limit(10000).execute().data or []
+        parts = db.supabase.table("participants").select("id", count="exact", head=True).execute().count or 0
         try:
-            c = await asyncio.wait_for(bot.get_chat(uid), 3)
-            return ("@" + c.username) if c.username else (c.full_name or None)
+            sch = (db.supabase.table("scheduled_giveaways").select("id", count="exact", head=True)
+                   .eq("status", "pending").execute().count or 0)
         except Exception:
-            return None
+            sch = 0
+        return rows, parts, sch
 
-    names = await asyncio.gather(*[uname(r["user_id"]) for r in rows[:15]])
-    now = datetime.now(timezone.utc)
-    items = []
-    for i, r in enumerate(rows):
-        until = _iso(r.get("sub_until"))
-        if not until:
-            continue
-        items.append({"id": r["user_id"], "name": names[i] if i < len(names) else None,
-                      "until": until, "active": datetime.fromisoformat(until) > now})
-    return web.json_response({"items": items})
+    rows, parts, sch = await asyncio.to_thread(q)
+    agg = {}
+    for r in rows:
+        a = agg.setdefault(r.get("creator_id"), {"count": 0, "active": 0})
+        a["count"] += 1
+        a["active"] += 1 if r.get("status") == "active" else 0
+    top = sorted(((k, v) for k, v in agg.items() if k), key=lambda kv: -kv[1]["count"])[:40]
+    names = await asyncio.gather(*[_uname(bot, k) for k, _ in top[:15]])
+    return web.json_response({
+        "totals": {"giveaways": len(rows), "active": sum(v["active"] for v in agg.values()),
+                   "participants": parts, "scheduled": sch},
+        "creators": [{"id": k, "name": names[i] if i < len(names) else None, "count": v["count"],
+                      "active": v["active"]} for i, (k, v) in enumerate(top)]})
 
 
-async def api_admin_grant(request):
+async def api_admin_bans(request):
     _admin(request)
+    ids = await asyncio.to_thread(db.list_bans, None)
     bot = request.app["get_bot"]()
-    try:
-        d = await request.json()
-        days = int(d.get("days"))
-    except Exception:
-        return web.json_response({"ok": False, "message": "Неверные данные"})
-    uid = await resolve_user(bot, d.get("user_id"))
-    if not uid:
-        return web.json_response({"ok": False, "message": NOT_FOUND})
-    if not 1 <= days <= 36500:
-        return web.json_response({"ok": False, "message": "Неверное число дней"})
-    until = await asyncio.to_thread(grant, uid, days)
-    notified = True
-    try:
-        await bot.send_message(uid, f"🎁 Администратор выдал вам подписку до {until:%d.%m.%Y}.")
-    except Exception:
-        notified = False
-    return web.json_response({"ok": True, "user_id": uid, "until": until.isoformat(), "notified": notified})
+    names = await asyncio.gather(*[_uname(bot, i) for i in ids[:15]])
+    return web.json_response({"items": [{"id": i, "name": names[k] if k < len(names) else None}
+                                        for k, i in enumerate(ids)]})
 
 
-async def api_admin_revoke(request):
+async def api_admin_ban(request):
     _admin(request)
-    try:
-        d = await request.json()
-    except Exception:
-        return web.json_response({"ok": False, "message": "Неверные данные"})
+    d = await _json(request)
     uid = await resolve_user(request.app["get_bot"](), d.get("user_id"))
     if not uid:
         return web.json_response({"ok": False, "message": NOT_FOUND})
-    await asyncio.to_thread(db.set_subscription, uid, datetime.now(timezone.utc).isoformat())
-    return web.json_response({"ok": True, "user_id": uid})
+    if d.get("ban"):
+        ok = await asyncio.to_thread(db.ban_user, uid, None)
+        if ok:
+            await asyncio.to_thread(db.remove_participant_everywhere, uid)
+    else:
+        ok = await asyncio.to_thread(db.unban_user, uid, None)
+    return web.json_response({"ok": ok, "user_id": uid,
+                              "message": None if ok else "Не удалось сохранить: нужна таблица bans (SQL из инструкции)"})
+
+
+# ---------- пожертвования (Telegram Stars) ----------
+DONATE_MIN, DONATE_MAX = 1, 10000
+
+
+def _amount(d):
+    try:
+        n = int(d.get("amount"))
+    except Exception:
+        return None
+    return n if DONATE_MIN <= n <= DONATE_MAX else None
+
+
+async def api_donate_invoice(request):
+    user = _user(request)
+    n = _amount(await _json(request))
+    if not n:
+        return web.json_response({"ok": False, "message": "Сумма от 1 до 10000 ⭐"})
+    try:
+        link = await request.app["get_bot"]().create_invoice_link(
+            title="Поддержка проекта", description="Спасибо, что поддерживаете бота ❤️",
+            payload=f"don_{user['id']}_{n}", provider_token="", currency="XTR",
+            prices=[LabeledPrice(label="Пожертвование", amount=n)])
+        return web.json_response({"ok": True, "link": link})
+    except Exception as e:
+        return web.json_response({"ok": False, "message": str(e)})
+
+
+async def api_donate_chat(request):
+    """Запасной вариант: счёт приходит в чат с ботом."""
+    user = _user(request)
+    n = _amount(await _json(request))
+    if not n:
+        return web.json_response({"ok": False, "message": "Сумма от 1 до 10000 ⭐"})
+    try:
+        await request.app["get_bot"]().send_invoice(
+            chat_id=user["id"], title="Поддержка проекта", description="Спасибо, что поддерживаете бота ❤️",
+            payload=f"don_{user['id']}_{n}", provider_token="", currency="XTR",
+            prices=[LabeledPrice(label="Пожертвование", amount=n)], start_parameter="donate")
+        return web.json_response({"ok": True})
+    except Exception as e:
+        logger.error("donate send_invoice failed: %s", e)
+        return web.json_response({"ok": False, "message": str(e)})
+
+
+async def api_admin_donations(request):
+    _admin(request)
+    rows, tot = await asyncio.to_thread(lambda: (db.list_donations(30), db.donation_totals()))
+    return web.json_response({"totals": tot, "items": [
+        {"id": r["user_id"], "name": r.get("username"), "stars": r["stars"], "at": _iso(r.get("created_at"))}
+        for r in rows]})
 
 
 def _page(name):
@@ -523,14 +613,20 @@ def setup(app: web.Application, get_bot, admin_id: int):
     app["get_bot"] = get_bot
     app["admin_id"] = admin_id
     app.router.add_get("/join", _page("join.html"))
-    app.router.add_get("/sub", _page("sub.html"))
     app.router.add_get("/api/giveaway", api_giveaway)
     app.router.add_post("/api/check", api_check)
     app.router.add_post("/api/join", api_join)
-    app.router.add_get("/api/sub_status", api_sub_status)
-    app.router.add_post("/api/invoice", api_invoice)
-    app.router.add_post("/api/invoice_chat", api_invoice_chat)
+    app.router.add_get("/donate", _page("donate.html"))
+    app.router.add_post("/api/donate/invoice", api_donate_invoice)
+    app.router.add_post("/api/donate/chat", api_donate_chat)
+    app.router.add_get("/api/admin/donations", api_admin_donations)
+    app.router.add_get("/my", _page("my.html"))
+    app.router.add_get("/api/my", api_my)
+    app.router.add_get("/api/my/participants", api_my_participants)
+    app.router.add_post("/api/my/ban", api_my_ban)
+    app.router.add_post("/api/my/close", api_my_close)
+    app.router.add_post("/api/my/cancel", api_my_cancel)
+    app.router.add_get("/api/admin/stats", api_admin_stats)
+    app.router.add_get("/api/admin/bans", api_admin_bans)
+    app.router.add_post("/api/admin/ban", api_admin_ban)
     app.router.add_get("/admin", _page("admin.html"))
-    app.router.add_get("/api/admin/subs", api_admin_subs)
-    app.router.add_post("/api/admin/grant", api_admin_grant)
-    app.router.add_post("/api/admin/revoke", api_admin_revoke)
