@@ -356,10 +356,13 @@ async def cmd_give(message: Message, command: CommandObject):
         days = 36500
     elif len(parts) == 2 and parts[1].isdigit():
         days = int(parts[1])
-    if len(parts) != 2 or not parts[0].isdigit() or not 1 <= days <= 36500:
+    if len(parts) != 2 or not 1 <= days <= 36500:
         await message.answer("Формат: /give ID дни\nПример: /give 123456789 30\nНавсегда: /give 123456789 forever")
         return
-    uid = int(parts[0])
+    uid = await join_api.resolve_user(bot, parts[0])
+    if not uid:
+        await message.answer("Не нашёл пользователя. Укажите числовой ID или @username участника розыгрыша.")
+        return
     until = await asyncio.to_thread(join_api.grant, uid, days)
     note = ""
     try:
@@ -374,11 +377,12 @@ async def cmd_revoke(message: Message, command: CommandObject):
     if message.from_user.id != ADMIN_ID:
         return
     arg = (command.args or "").strip()
-    if not arg.isdigit():
-        await message.answer("Формат: /revoke ID")
+    uid = await join_api.resolve_user(bot, arg) if arg else None
+    if not uid:
+        await message.answer("Формат: /revoke ID или @username")
         return
-    await asyncio.to_thread(db.set_subscription, int(arg), datetime.now(pytz.utc).isoformat())
-    await message.answer(f"✅ Подписка у {arg} отозвана")
+    await asyncio.to_thread(db.set_subscription, uid, datetime.now(pytz.utc).isoformat())
+    await message.answer(f"✅ Подписка у {uid} отозвана")
 
 
 @router.callback_query(F.data == "show_sub_menu")
