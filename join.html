@@ -111,7 +111,30 @@ button{touch-action:manipulation}
 .cdot{position:relative;width:28px;height:28px;border-radius:50%;flex:none;overflow:hidden;cursor:pointer;background:conic-gradient(#f43f5e,#f59e0b,#84cc16,#14b8a6,#3b82f6,#8b5cf6,#f43f5e);box-shadow:0 0 0 2px var(--sf);transition:box-shadow .2s}
 .cdot.on{box-shadow:0 0 0 2px var(--sf),0 0 0 4px var(--a)}
 .cdot input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);padding:0;border:0;opacity:0;cursor:pointer}
-.pop .hx{flex:1;min-width:0;width:auto;padding:8px 10px;border-radius:10px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.pop .hx{flex:1;min-width:0;width:auto;padding:8px 10px;border-radius:10px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--ln);background:var(--sf);color:var(--tx)}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 7px 2px}
+
+/* ⚡ фаст-клик */
+.fk{display:none;text-align:center;font-size:13px;font-weight:800;letter-spacing:.18em;color:var(--a);margin-bottom:6px}
+.fastbox{display:none;text-align:center;padding:6px 0 4px}
+.fastm .fk,.fastm .fastbox{display:block}
+.fastm .stage,.fastm .ticket,.fastm .cd,.fastm .cnt,.fastm .bar{display:none!important}
+.fb{position:relative;width:210px;height:210px;border-radius:50%;border:0;margin:28px auto 22px;display:grid;place-items:center;cursor:pointer;color:var(--on,#fff);font-family:inherit;
+  background:radial-gradient(circle at 32% 24%,color-mix(in srgb,var(--a) 65%,#fff),var(--a) 52%,color-mix(in srgb,var(--a) 65%,#000));
+  box-shadow:0 22px 56px -14px color-mix(in srgb,var(--a) 85%,transparent),inset 0 -10px 22px rgba(0,0,0,.28),inset 0 8px 16px rgba(255,255,255,.32);
+  transition:transform .1s,filter .3s,opacity .3s}
+.fb:active:not(:disabled){transform:scale(.93)}
+.fb:disabled{filter:grayscale(.9);opacity:.5;cursor:default;box-shadow:none}
+.fb.ready::before,.fb.ready::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--a);pointer-events:none;animation:ring 2.2s ease-out infinite}
+.fb.ready::after{animation-delay:1.1s}
+@keyframes ring{from{transform:scale(1);opacity:.75}to{transform:scale(1.65);opacity:0}}
+.fb span{display:grid;justify-items:center;gap:2px}
+.fb svg{width:68px;height:68px;fill:currentColor;filter:drop-shadow(0 4px 8px rgba(0,0,0,.25))}
+.fb b{font-size:28px;font-weight:800;letter-spacing:.1em}
+.fh{color:var(--mu);font-size:14px;min-height:21px;padding:0 10px}
+.fb.hit{animation:hit .5s ease}
+@keyframes hit{40%{transform:scale(.88)}}
+
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
 </style>
 </head>
@@ -127,7 +150,9 @@ button{touch-action:manipulation}
       <input type="file" id="wpf" accept="image/*" class="hid">
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
+  <p class="fk">⚡ ФАСТ-КЛИК</p>
   <section class="prize"><small>Приз</small><h2 id="prize">…</h2></section>
+  <div class="fastbox" id="fastbox"><button class="fb" id="fb" disabled><span><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><b id="fbt">КЛИК</b></span></button><p class="fh" id="fbs">Кто первый нажмёт, тот и победил</p></div>
   <div class="stage"><div><div class="rig"><div class="cube" id="cube"></div></div><div class="shadow"></div></div></div>
   <div class="ticket" id="ticket"><small>Ваш номер участника</small><b id="tn"></b></div>
   <div class="cd" id="cd"></div>
@@ -196,7 +221,7 @@ let spins=0;
 function roll(n){spins++;cube.classList.add('go');const[x,y]=FACE[n];cube.style.transform=`rotateX(${x+720*spins}deg) rotateY(${y+1080*spins}deg)`}
 
 /* API */
-let demo=false,state=null,OFF=0,RES=false;
+let demo=false,state=null,OFF=0,RES=false,busy=false,poll=null;
 async function api(path,body){
   const r=await fetch(API+path+'?g='+encodeURIComponent(GID||'')+'&'+AU,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:body?JSON.stringify(body):undefined});
   if(!r.ok)throw new Error(r.status);return r.json();
@@ -217,6 +242,18 @@ function renderList(){
 }
 function updateBtn(){
   const all=state.channels.every(c=>subs[c.id]===true),b=$('go');
+  if(state.type==='fast_click'&&!RES){
+    const fb=$('fb');if(!fb)return;
+    let t='КЛИК',s='Кто первый нажмёт, тот и победил',rdy=false;
+    if(state.banned){t='Нельзя';s='Вам запрещено участвовать'}
+    else if(state.closed){t='Пауза';s='Организатор приостановил розыгрыш'}
+    else if(!all){t='Подпишитесь';s='Сначала выполните условия ниже'}
+    else rdy=true;
+    if(busy){t='…';rdy=false}
+    fb.disabled=!rdy;fb.classList.toggle('ready',rdy);$('fbt').textContent=t;$('fbt').style.fontSize=t.length>6?'17px':'';
+    if(!busy)$('fbs').textContent=s;
+    return;
+  }
   if(state.joined){b.disabled=true;b.textContent='Вы участвуете'}
   else if(state.banned){b.disabled=true;b.textContent='Участие недоступно'}
   else if(state.closed){b.disabled=true;b.textContent='Приём участников закрыт'}
@@ -242,14 +279,14 @@ function tick(){
   $('cd').innerHTML=[['дн',86400],['час',3600],['мин',60],['сек',1]].map(([l,s])=>{const n=Math.floor(d/s);d-=n*s;return `<div><b>${String(n).padStart(2,'0')}</b><span>${l}</span></div>`}).join('');
 }
 let shownN=0;
-function setPc(n){const from=shownN,t0=performance.now();shownN=n;(function f(t){const k=Math.min(1,(t-t0)/600);$('pc').textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3))).toLocaleString('ru');if(k<1)requestAnimationFrame(f)})(t0)}
+function setPc(n){const el=$('pc');if(!el)return;const from=shownN,t0=performance.now();shownN=n;(function f(t){const k=Math.min(1,(t-t0)/600);el.textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3))).toLocaleString('ru');if(k<1)requestAnimationFrame(f)})(t0)}
 async function refreshCount(){
-  if(demo||busy||!state||RES)return;
+  if(demo||busy||!state||RES||state.type==='fast_click')return;
   try{const s=await api('/api/giveaway');setPc(s.participants||0)}catch(e){}
 }
 function showTicket(n){$('tn').textContent='№ '+String(n).padStart(5,'0');$('ticket').classList.add('show')}
 
-let busy=false;
+/* обычное участие */
 $('go').onclick=async()=>{
   const b=$('go');busy=true;b.disabled=true;b.textContent='Бросаем кубик…';buzz('heavy');roll(1+Math.floor(Math.random()*6));
   const t0=Date.now();let r;
@@ -260,25 +297,60 @@ $('go').onclick=async()=>{
   setTimeout(()=>{busy=false;state.joined=true;state.ticket=r.ticket;if(r.participants!=null)setPc(r.participants);showTicket(r.ticket);ok('success');updateBtn()},2700);
 };
 
-const TROPHY='<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',TICKET='<svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8zM14 6v12"/></svg>',CLOCK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>';
-function confetti(){for(let i=0;i<32;i++){const e=document.createElement('i');e.className='cf';const a=Math.random()*6.28,r=80+Math.random()*180;e.style.cssText=`background:${i%3?'var(--a)':'var(--tx)'};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+140}px;--r:${Math.random()*720}deg`;document.body.appendChild(e);setTimeout(()=>e.remove(),1900)}}
+/* ⚡ фаст-клик */
+$('fb').onclick=async()=>{
+  if(busy||RES)return;
+  busy=true;buzz('heavy');
+  const fb=$('fb');fb.classList.remove('hit');void fb.offsetWidth;fb.classList.add('hit');
+  updateBtn();$('fbs').textContent='Клик отправлен…';
+  let r;try{r=await api('/api/join',{})}catch(e){r={ok:false,message:'Нет связи. Попробуйте ещё раз'}}
+  busy=false;
+  const late=!r.ok&&/опоздали|завершён/i.test(r.message||'');
+  if(r.ok||late){
+    RES=true;clearInterval(poll);
+    try{state=await api('/api/giveaway')}catch(e){state=Object.assign({},state,{status:'finished',type:'fast_click',results_ready:!!r.ok,me_won:!!r.ok,winners:[]})}
+    if(state.status==='active')state.status='finished';
+    renderResults(state);return;
+  }
+  ok('error');updateBtn();$('fbs').textContent=r.message||'Не получилось. Попробуйте ещё раз';
+  if(/подписк/i.test(r.message||''))check(true);
+};
+function startPoll(){
+  poll=setInterval(async()=>{
+    if(document.hidden||busy||RES)return;
+    try{const s=await api('/api/giveaway');
+      if(s.status&&s.status!=='active'){RES=true;clearInterval(poll);state=s;renderResults(s);return}
+      state.closed=s.closed;state.banned=s.banned;updateBtn();
+    }catch(e){}
+  },2500);
+}
+
+const TROPHY='<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',TICKET='<svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8zM14 6v12"/></svg>',CLOCK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',BOLT='<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>';
+function confetti(){for(let i=0;i<40;i++){const e=document.createElement('i');e.className='cf';const a=Math.random()*6.28,r=80+Math.random()*180;e.style.cssText=`background:${i%3?'var(--a)':'var(--tx)'};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+140}px;--r:${Math.random()*720}deg`;document.body.appendChild(e);setTimeout(()=>e.remove(),1900)}}
 function renderResults(s){
+  document.body.classList.remove('fastm');
   const app=$('app'),hd=document.querySelector('.hd');app.innerHTML='';app.appendChild(hd);$('brand').textContent=s.title||'Розыгрыш';
-  const won=!!s.me_won,ready=!!s.results_ready,kind=won?'win':!ready?'wait':s.joined?'lose':'none';
-  const ico={win:TROPHY,lose:TICKET,none:TICKET,wait:CLOCK}[kind];
-  const T={win:['Вы победили!','Поздравляем с победой.'],lose:['В этот раз не повезло','Спасибо за участие. Удачи в следующих розыгрышах.'],none:['Розыгрыш завершён','Вы не участвовали в этом розыгрыше.'],wait:['Итоги подводятся','Результаты скоро появятся в канале.']}[kind];
+  const fast=s.type==='fast_click',w=s.winners||[],wn=w[0]?w[0].name:'';
+  const won=!!s.me_won,ready=!!s.results_ready,kind=won?'win':!ready?(fast?'closed':'wait'):fast?'late':s.joined?'lose':'none';
+  const ico={win:fast?BOLT:TROPHY,late:BOLT,closed:BOLT,lose:TICKET,none:TICKET,wait:CLOCK}[kind];
+  const T={win:fast?['Вы нажали первым!','Приз ваш. Организатор свяжется с вами.']:['Вы победили!','Поздравляем с победой.'],
+    late:['Опоздали','Кто-то оказался быстрее'+(wn?': '+esc(wn):'')+'. В следующий раз повезёт!'],
+    closed:['Фаст-клик закрыт','Организатор закрыл розыгрыш без победителя.'],
+    lose:['В этот раз не повезло','Спасибо за участие. Удачи в следующих розыгрышах.'],
+    none:['Розыгрыш завершён','Вы не участвовали в этом розыгрыше.'],
+    wait:['Итоги подводятся','Результаты скоро появятся в канале.']}[kind];
   let h=`<section class="res"><div class="bdg ${won?'win':''}">${ico}</div><h2>${T[0]}</h2><p>${T[1]}</p></section>`;
   h+=`<section class="prize"><small>Приз</small><h2>${esc(s.prize||'')}</h2></section>`;
-  if(s.joined&&s.ticket)h+=`<p class="cnt">Ваш номер: <b>№ ${String(s.ticket).padStart(5,'0')}</b></p>`;
-  const w=s.winners||[];
+  if(!fast&&s.joined&&s.ticket)h+=`<p class="cnt">Ваш номер: <b>№ ${String(s.ticket).padStart(5,'0')}</b></p>`;
   if(ready&&w.length)h+=`<div class="wh">${w.length>1?'Победители':'Победитель'}</div><div class="wl">`+w.map((x,i)=>`<div class="wr rise${x.me?' me':''}" style="--d:${i+4}"><span class="wn">${x.place}</span><span class="av">${esc((x.name.replace('@','')[0]||'?').toUpperCase())}</span><b>${esc(x.name)}</b>${x.me?'<i>это вы</i>':''}</div>`).join('')+'</div>';
-  h+='<p class="cnt">Участников: <b id="pc">0</b></p>';
+  if(!fast)h+='<p class="cnt">Участников: <b id="pc">0</b></p>';
   app.insertAdjacentHTML('beforeend',h);
   [...app.children].forEach((e,i)=>{if(i===0)return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,8))});
-  setPc(s.participants||0);
-  if(s.post_url){const b=$('go');b.disabled=false;b.textContent='Открыть пост';b.onclick=()=>{buzz();tg&&tg.openTelegramLink?tg.openTelegramLink(s.post_url):window.open(s.post_url,'_blank')}}
-  else document.querySelector('.bar').remove();
-  if(won){ok('success');confetti()}
+  if(!fast)setPc(s.participants||0);
+  const bar=document.querySelector('.bar');
+  if(s.post_url){const b=$('go');bar.style.display='';b.disabled=false;b.textContent='Открыть пост';b.onclick=()=>{buzz();tg&&tg.openTelegramLink?tg.openTelegramLink(s.post_url):window.open(s.post_url,'_blank')}}
+  else if(bar)bar.remove();
+  if(won){ok('success');buzz('heavy');confetti();setTimeout(confetti,350)}else if(fast){ok('error')}
 }
 (async function init(){
   try{state=await api('/api/giveaway')}catch(e){
@@ -286,6 +358,12 @@ function renderResults(s){
     demo=true;state=DEMO;
   }
   if(state.status&&state.status!=='active'){RES=true;renderResults(state);return}
+  if(state.type==='fast_click'){
+    document.body.classList.add('fastm');
+    $('prize').textContent=state.prize||'Приз';$('brand').textContent=state.title||'Розыгрыш';
+    renderList();if(!state.joined)check(true);startPoll();
+    return;
+  }
   $('prize').textContent=state.prize||'Приз';$('brand').textContent=state.title||'Розыгрыш';setPc(state.participants||0);
   OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;if(state.end_type==='manual')$('cd').innerHTML='<p class="cnt" style="margin:0">Итоги подведёт организатор</p>';tick();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refreshCount()},10000);
   if(state.joined){showTicket(state.ticket);state.channels.forEach(c=>subs[c.id]=true);roll(3)}
