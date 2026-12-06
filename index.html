@@ -132,7 +132,7 @@ button{touch-action:manipulation}
   </div>
 
   <div class="fld"><label>Когда завершить</label>
-    <div class="seg" id="s2"><i class="th"></i><button data-v="time">По времени</button><button data-v="participants">По числу</button><button data-v="both">Оба</button></div>
+    <div class="seg" id="s2"><i class="th"></i><button data-v="time">По времени</button><button data-v="participants">По числу</button><button data-v="both">Оба</button><button data-v="manual">Без срока</button></div>
     <div class="rw open" id="rwTm"><div><div class="in"><input id="tm" type="time"><p class="hint">Время по Москве. Если сегодня оно уже прошло, завершится завтра.</p></div></div></div>
     <div class="rw" id="rwTp"><div><div class="in"><input id="tp" type="number" inputmode="numeric" min="2" placeholder="Сколько участников набрать"></div></div></div>
   </div>
@@ -215,7 +215,8 @@ function plan(){
     pub=(((hm($('pt').value)-now)%1440)+1440)%1440||1440;
     L.push('📤 Публикация: '+DAY[Math.floor((now+pub)/1440)]+' в '+$('pt').value);
   }else L.push('📤 Публикация: сразу');
-  if(S.end!=='participants'&&$('tm').value){
+  if(S.end==='manual')L.push('🏁 Итоги: когда вы завершите вручную (раздел «Мои розыгрыши»)');
+  else if((S.end==='time'||S.end==='both')&&$('tm').value){
     const d=(((hm($('tm').value)-(now+pub))%1440)+1440)%1440||1440,tot=pub+d;
     L.push('🏁 Итоги: '+DAY[Math.floor((now+tot)/1440)]+' в '+$('tm').value);
     L.push('⏱ Розыгрыш продлится '+dur(d));
@@ -225,7 +226,7 @@ function plan(){
 }
 ['tm','pt'].forEach(i=>{$(i).oninput=plan;$(i).onchange=plan});
 seg($('s1'),0,v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random');draw()});
-seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v!=='participants');$('rwTp').classList.toggle('open',v!=='time');plan()});
+seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v==='time'||v==='both');$('rwTp').classList.toggle('open',v==='participants'||v==='both');plan()});
 seg($('s0'),0,v=>{S.pub=v;$('rwPb').classList.toggle('open',v==='at');$('go').textContent=v==='at'?'Запланировать':'Опубликовать';plan()});
 function plural(n){return n%10===1&&n%100!==11?'победитель':(n%10>1&&n%10<5&&(n%100<10||n%100>20))?'победителя':'победителей'}
 function win(d){S.win=Math.min(50,Math.max(1,S.win+d));$('wn').textContent=S.win;$('wl').textContent=plural(S.win);buzz();draw()}
@@ -256,10 +257,10 @@ $('go').onclick=async()=>{
   if(!ch)return bad('ch','Укажите канал для публикации');
   if(!pz)return bad('pz','Укажите, что разыгрываем');
   if(S.pub==='at'&&!$('pt').value)return bad('pt','Укажите время публикации');
-  if(S.end!=='participants'&&!$('tm').value)return bad('tm','Укажите время завершения');
+  if((S.end==='time'||S.end==='both')&&!$('tm').value)return bad('tm','Укажите время завершения');
   const tp=parseInt($('tp').value,10);
-  if(S.end!=='time'&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
-  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:S.end==='participants'?'':$('tm').value,targetPart:S.end==='time'?null:tp,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!',publishMode:S.pub,publishTime:S.pub==='at'?$('pt').value:''};
+  if((S.end==='participants'||S.end==='both')&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
+  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:(S.end==='time'||S.end==='both')?$('tm').value:'',targetPart:(S.end==='participants'||S.end==='both')?tp:null,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!',publishMode:S.pub,publishTime:S.pub==='at'?$('pt').value:''};
   const b=$('go');b.disabled=true;b.textContent='Публикуем…';buzz('medium');
   try{
     const r=await fetch('/api/create_giveaway?'+AU,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(d)});
