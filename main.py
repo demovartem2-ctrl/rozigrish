@@ -75,6 +75,8 @@ async def handle_create_giveaway(request):
         end_type = data.get("endType", "time")
         if end_type not in END_TYPES:
             return err("Неверный способ завершения")
+        if g_type == "fast_click":  # фаст-клик не зависит от времени и числа участников
+            end_type, winners = "manual", 1
         end_time_str = data.get("endTime", "")
         req_channels_raw = str(data.get("reqChannels", "") or "")
         post_text = str(data.get("postText") or "Участвуйте!").strip()[:1500] or "Участвуйте!"
@@ -301,7 +303,9 @@ async def cmd_start(message: Message, command: CommandObject):
             return
         label = "🎲 Участвовать"
         try:
-            row = db.supabase.table("giveaways").select("status").eq("id", int(gid)).execute()
+            row = db.supabase.table("giveaways").select("status,giveaway_type").eq("id", int(gid)).execute()
+            if row.data and row.data[0].get("giveaway_type") == "fast_click":
+                label = "⚡ КЛИК!"
             if row.data and row.data[0].get("status") != "active":
                 label = "🏆 Посмотреть итоги"
         except Exception:
