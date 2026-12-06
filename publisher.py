@@ -1,5 +1,7 @@
 import asyncio
+import html
 import logging
+import re
 from datetime import datetime, timedelta, timezone, time as dtime
 
 import pytz
@@ -58,6 +60,35 @@ async def publish(bot, p: dict):
         except Exception as e:
             logger.error("Не удалось заменить кнопку: %s", e)
     return gid
+
+
+def _mention(w: dict) -> str:
+    name = str(w.get("username") or "Участник")
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", name):
+        return "@" + name
+    return f'<a href="tg://user?id={w["user_id"]}">{html.escape(name)}</a>'
+
+
+async def finish_now(bot, gw: dict) -> list:
+    """Подводит итоги вручную: выбирает победителей, закрывает розыгрыш и публикует итоги в канале."""
+    gid = gw["id"]
+    winners = await asyncio.to_thread(db.get_random_winners, gid, gw.get("winners_count") or 1)
+    await asyncio.to_thread(db.finish_giveaway, gid)
+    prize = html.escape(str(gw.get("prize") or ""))
+    if winners:
+        lines = "\n".join(f"{i}. {_mention(w)}" for i, w in enumerate(winners, 1))
+        title = "Победитель" if len(winners) == 1 else "Победители"
+        text = f"🏆 <b>Итоги розыгрыша</b>\n\n🎁 Приз: {prize}\n\n<b>{title}:</b>\n{lines}\n\nПоздравляем!"
+    else:
+        text = f"🏁 <b>Розыгрыш завершён</b>\n\n🎁 Приз: {prize}\n\nУчастников не было, победителей нет."
+    try:
+        await bot.send_message(gw["chat_id"], text, parse_mode="HTML", reply_to_message_id=gw.get("message_id"))
+    except Exception:
+        try:  # пост могли удалить: отправляем без ответа
+            await bot.send_message(gw["chat_id"], text, parse_mode="HTML")
+        except Exception as e:
+            logger.warning("итоги не отправлены: %s", e)
+    return winners
 
 
 async def _run_scheduled(bot, row: dict):
