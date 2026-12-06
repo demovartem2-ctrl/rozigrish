@@ -236,7 +236,7 @@ $('chk').onclick=()=>check();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;refreshCount();if(state&&!RES&&!state.joined&&!busy)check(true)});
 
 function tick(){
-  if(!state.ends_at){$('cd').style.display='none';return}
+  if(!state.ends_at){if(state.end_type!=='manual')$('cd').style.display='none';return}
   let d=Math.max(0,new Date(state.ends_at)-(Date.now()+OFF))/1000;
   if(d<=0){$('cd').innerHTML='<p class="cnt" style="margin:0">Время вышло, подводим итоги</p>';return}
   $('cd').innerHTML=[['дн',86400],['час',3600],['мин',60],['сек',1]].map(([l,s])=>{const n=Math.floor(d/s);d-=n*s;return `<div><b>${String(n).padStart(2,'0')}</b><span>${l}</span></div>`}).join('');
@@ -287,7 +287,7 @@ function renderResults(s){
   }
   if(state.status&&state.status!=='active'){RES=true;renderResults(state);return}
   $('prize').textContent=state.prize||'Приз';$('brand').textContent=state.title||'Розыгрыш';setPc(state.participants||0);
-  OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;tick();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refreshCount()},10000);
+  OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;if(state.end_type==='manual')$('cd').innerHTML='<p class="cnt" style="margin:0">Итоги подведёт организатор</p>';tick();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refreshCount()},10000);
   if(state.joined){showTicket(state.ticket);state.channels.forEach(c=>subs[c.id]=true);roll(3)}
   renderList();if(!state.joined)check(true);
 })();
