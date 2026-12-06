@@ -33,9 +33,11 @@ def label(dt: datetime, now: datetime | None = None) -> str:
 
 
 def build_text(p: dict) -> str:
-    req = f"\n📌 <b>Условия:</b> подписка на {', '.join(p['req_channels'])}" if p["req_channels"] else ""
-    mode = "⚡ <b>Первый нажавший забирает приз!</b>" if p["g_type"] == "fast_click" else f"👑 <b>Победителей:</b> {p['winners']}"
-    return (f"🔥 <b>РОЗЫГРЫШ</b>\n\n{p['post_text']}\n\n🎁 <b>Приз:</b> {p['prize']}\n{mode}\n{req}"
+    # всё, что ввёл пользователь, экранируем: иначе символы < > & ломают HTML-разметку и пост не уходит
+    e = lambda v: html.escape(str(v if v is not None else ""))
+    req = f"\n📌 <b>Условия:</b> подписка на {e(', '.join(map(str, p['req_channels'])))}" if p["req_channels"] else ""
+    mode = "⚡ <b>Первый нажавший забирает приз!</b>" if p["g_type"] == "fast_click" else f"👑 <b>Победителей:</b> {int(p['winners'])}"
+    return (f"🔥 <b>РОЗЫГРЫШ</b>\n\n{e(p['post_text'])}\n\n🎁 <b>Приз:</b> {e(p['prize'])}\n{mode}\n{req}"
             f"\n\n👇 Жми кнопку ниже, чтобы участвовать!")
 
 
@@ -44,21 +46,30 @@ async def publish(bot, p: dict):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎁 Участвовать", callback_data="join_giveaway")]])
     msg = await asyncio.wait_for(
         bot.send_message(p["chat_id"], build_text(p), reply_markup=kb, parse_mode="HTML"), timeout=15.0)
-    gid = await asyncio.to_thread(
-        db.create_giveaway,
-        message_id=msg.message_id, chat_id=p["chat_id"], channel_title=p["channel_title"],
-        prize=p["prize"], winners_count=p["winners"], end_time=p["end_time"],
-        end_type=p["end_type"], target_participants=p["target_part"],
-        required_channels=p["req_channels"], creator_id=p["creator_id"], giveaway_type=p["g_type"])
-    if gid:  # кнопка-ссылка в бота: там открывается мини-апп участия
+    gid = None
+    try:
+        gid = await asyncio.to_thread(
+            db.create_giveaway,
+            message_id=msg.message_id, chat_id=p["chat_id"], channel_title=p["channel_title"],
+            prize=p["prize"], winners_count=p["winners"], end_time=p["end_time"],
+            end_type=p["end_type"], target_participants=p["target_part"],
+            required_channels=p["req_channels"], creator_id=p["creator_id"], giveaway_type=p["g_type"])
+    except Exception as e:
+        logger.error("Не удалось сохранить розыгрыш: %s", e)
+    if not gid:  # поста без записи в базе быть не должно: убираем его из канала
         try:
-            me = await bot.get_me()
-            await bot.edit_message_reply_markup(
-                chat_id=p["chat_id"], message_id=msg.message_id,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🎁 Участвовать", url=f"https://t.me/{me.username}?start=join_{gid}")]]))
-        except Exception as e:
-            logger.error("Не удалось заменить кнопку: %s", e)
+            await bot.delete_message(p["chat_id"], msg.message_id)
+        except Exception:
+            pass
+        raise RuntimeError("Не удалось сохранить розыгрыш в базе. Пост удалён, попробуйте ещё раз")
+    try:  # кнопка-ссылка в бота: там открывается мини-апп участия
+        me = await bot.get_me()
+        await bot.edit_message_reply_markup(
+            chat_id=p["chat_id"], message_id=msg.message_id,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🎁 Участвовать", url=f"https://t.me/{me.username}?start=join_{gid}")]]))
+    except Exception as e:
+        logger.error("Не удалось заменить кнопку: %s", e)
     return gid
 
 
@@ -69,11 +80,13 @@ def _mention(w: dict) -> str:
     return f'<a href="tg://user?id={w["user_id"]}">{html.escape(name)}</a>'
 
 
-async def finish_now(bot, gw: dict) -> list:
-    """Подводит итоги вручную: выбирает победителей, закрывает розыгрыш и публикует итоги в канале."""
+async def finish_now(bot, gw: dict):
+    """Подводит итоги вручную: выбирает победителей, закрывает розыгрыш и публикует итоги в канале.
+    Возвращает список победителей или None, если розыгрыш уже завершён кем-то другим."""
     gid = gw["id"]
+    if not await asyncio.to_thread(db.claim_finish, gid):
+        return None
     winners = await asyncio.to_thread(db.get_random_winners, gid, gw.get("winners_count") or 1)
-    await asyncio.to_thread(db.finish_giveaway, gid)
     prize = html.escape(str(gw.get("prize") or ""))
     if winners:
         lines = "\n".join(f"{i}. {_mention(w)}" for i, w in enumerate(winners, 1))
