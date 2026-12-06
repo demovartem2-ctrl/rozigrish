@@ -543,9 +543,11 @@ async def api_my_finish(request):
     user, gw = await _owned(request, gid)
     if gw.get("status") != "active":
         return web.json_response({"ok": False, "message": "Розыгрыш уже завершён"})
-    if gw.get("giveaway_type") == "fast_click":
-        return web.json_response({"ok": False, "message": "Этот розыгрыш завершится сам, когда кто-то нажмёт первым"})
-    winners = await publisher.finish_now(request.app["get_bot"](), gw)
+    try:
+        winners = await publisher.finish_now(request.app["get_bot"](), gw)
+    except Exception as e:
+        logger.exception("finish_now failed")
+        return web.json_response({"ok": False, "message": f"Не удалось завершить: {e}"})
     if winners is None:
         return web.json_response({"ok": False, "message": "Розыгрыш уже завершён"})
     return web.json_response({"ok": True, "winners": len(winners)})
