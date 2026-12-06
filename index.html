@@ -122,7 +122,8 @@ button{touch-action:manipulation}
   <div class="fld"><label for="tx">Текст поста <small>(необязательно)</small></label><textarea id="tx" rows="3" placeholder="Пара слов о розыгрыше"></textarea></div>
 
   <div class="fld"><label>Как выбираем победителя</label>
-    <div class="seg" id="s1"><i class="th"></i><button data-v="random">Случайно</button><button data-v="fast_click">Кто первый</button></div>
+    <div class="seg" id="s1"><i class="th"></i><button data-v="random">Случайно</button><button data-v="fast_click">⚡ Фаст-клик</button></div>
+    <p class="hint hid" id="fastHint">⚡ Победитель определяется мгновенно: кто первым нажмёт кнопку «КЛИК», тот и выиграл. Время и число участников не нужны.</p>
     <div class="rw open" id="rwWin"><div><div class="in"><div class="step"><button id="m" aria-label="Меньше">−</button><span><span id="wn">1</span> <span id="wl">победитель</span></span><button id="p" aria-label="Больше">+</button></div></div></div></div>
   </div>
 
@@ -131,7 +132,7 @@ button{touch-action:manipulation}
     <div class="rw" id="rwPb"><div><div class="in"><input id="pt" type="time"><p class="hint">Время по Москве. Итоги всегда будут позже публикации: если время итогов раньше, они перенесутся на следующие сутки.</p></div></div></div>
   </div>
 
-  <div class="fld"><label>Когда завершить</label>
+  <div class="fld" id="fEnd"><label>Когда завершить</label>
     <div class="seg" id="s2"><i class="th"></i><button data-v="time">По времени</button><button data-v="participants">По числу</button><button data-v="both">Оба</button><button data-v="manual">Без срока</button></div>
     <div class="rw open" id="rwTm"><div><div class="in"><input id="tm" type="time"><p class="hint">Время по Москве. Если сегодня оно уже прошло, завершится завтра.</p></div></div></div>
     <div class="rw" id="rwTp"><div><div class="in"><input id="tp" type="number" inputmode="numeric" min="2" placeholder="Сколько участников набрать"></div></div></div>
@@ -145,7 +146,7 @@ button{touch-action:manipulation}
   <div class="card plan hid" id="plan" style="margin-top:6px"></div>
 
   <div class="pv"><h3>Так будет выглядеть пост</h3>
-    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk">🎁 Участвовать</div></div></div>
+    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk" id="fkb">🎁 Участвовать</div></div></div>
 </main>
 <div class="bar"><button class="btn" id="go">Опубликовать</button></div>
 <div class="toast" id="toast"></div>
@@ -215,7 +216,8 @@ function plan(){
     pub=(((hm($('pt').value)-now)%1440)+1440)%1440||1440;
     L.push('📤 Публикация: '+DAY[Math.floor((now+pub)/1440)]+' в '+$('pt').value);
   }else L.push('📤 Публикация: сразу');
-  if(S.end==='manual')L.push('🏁 Итоги: когда вы завершите вручную (раздел «Мои розыгрыши»)');
+  if(S.type==='fast_click')L.push('⚡ Итоги: сразу, как только кто-то нажмёт первым');
+  else if(S.end==='manual')L.push('🏁 Итоги: когда вы завершите вручную (раздел «Мои розыгрыши»)');
   else if((S.end==='time'||S.end==='both')&&$('tm').value){
     const d=(((hm($('tm').value)-(now+pub))%1440)+1440)%1440||1440,tot=pub+d;
     L.push('🏁 Итоги: '+DAY[Math.floor((now+tot)/1440)]+' в '+$('tm').value);
@@ -225,7 +227,7 @@ function plan(){
   el.innerHTML='<b>График</b>'+L.map(x=>'<p>'+x+'</p>').join('');el.classList.remove('hid');
 }
 ['tm','pt'].forEach(i=>{$(i).oninput=plan;$(i).onchange=plan});
-seg($('s1'),0,v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random');draw()});
+seg($('s1'),0,v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random');$('fEnd').classList.toggle('hid',v==='fast_click');$('fastHint').classList.toggle('hid',v!=='fast_click');draw()});
 seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v==='time'||v==='both');$('rwTp').classList.toggle('open',v==='participants'||v==='both');plan()});
 seg($('s0'),0,v=>{S.pub=v;$('rwPb').classList.toggle('open',v==='at');$('go').textContent=v==='at'?'Запланировать':'Опубликовать';plan()});
 function plural(n){return n%10===1&&n%100!==11?'победитель':(n%10>1&&n%10<5&&(n%100<10||n%100>20))?'победителя':'победителей'}
@@ -243,6 +245,7 @@ function draw(){
   $('pvt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
   $('pp').innerHTML=esc($('pz').value.trim()||'…');
   $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
+  $('fkb').textContent=S.type==='fast_click'?'⚡ КЛИК!':'🎁 Участвовать';
   $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', ')):'';
   $('pc').style.display=S.chans.length?'':'none';
   plan();
@@ -257,10 +260,11 @@ $('go').onclick=async()=>{
   if(!ch)return bad('ch','Укажите канал для публикации');
   if(!pz)return bad('pz','Укажите, что разыгрываем');
   if(S.pub==='at'&&!$('pt').value)return bad('pt','Укажите время публикации');
-  if((S.end==='time'||S.end==='both')&&!$('tm').value)return bad('tm','Укажите время завершения');
+  if(S.type!=='fast_click'&&(S.end==='time'||S.end==='both')&&!$('tm').value)return bad('tm','Укажите время завершения');
   const tp=parseInt($('tp').value,10);
-  if((S.end==='participants'||S.end==='both')&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
-  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:S.end,endTime:(S.end==='time'||S.end==='both')?$('tm').value:'',targetPart:(S.end==='participants'||S.end==='both')?tp:null,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!',publishMode:S.pub,publishTime:S.pub==='at'?$('pt').value:''};
+  if(S.type!=='fast_click'&&(S.end==='participants'||S.end==='both')&&!(tp>=2))return bad('tp','Укажите число участников, от 2');
+  const fe=S.type==='fast_click'?'manual':S.end;
+  const d={channel:ch,prize:pz,type:S.type,winners:S.type==='random'?S.win:1,endType:fe,endTime:(fe==='time'||fe==='both')?$('tm').value:'',targetPart:(fe==='participants'||fe==='both')?tp:null,reqChannels:S.chans.join(','),postText:$('tx').value.trim()||'Участвуйте!',publishMode:S.pub,publishTime:S.pub==='at'?$('pt').value:''};
   const b=$('go');b.disabled=true;b.textContent='Публикуем…';buzz('medium');
   try{
     const r=await fetch('/api/create_giveaway?'+AU,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(d)});
