@@ -86,7 +86,14 @@ async def finish_now(bot, gw: dict):
     gid = gw["id"]
     if not await asyncio.to_thread(db.claim_finish, gid):
         return None
-    winners = await asyncio.to_thread(db.get_random_winners, gid, gw.get("winners_count") or 1)
+    try:
+        if gw.get("giveaway_type") == "fast_click":
+            winners = await asyncio.to_thread(db.get_saved_winners, gid) or []
+        else:
+            winners = await asyncio.to_thread(db.get_random_winners, gid, gw.get("winners_count") or 1)
+    except Exception:
+        await asyncio.to_thread(db.reopen, gid)  # не оставляем розыгрыш закрытым без итогов
+        raise
     prize = html.escape(str(gw.get("prize") or ""))
     if winners:
         lines = "\n".join(f"{i}. {_mention(w)}" for i, w in enumerate(winners, 1))
