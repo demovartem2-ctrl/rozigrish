@@ -145,7 +145,7 @@ button{touch-action:manipulation}
   <div class="card plan hid" id="plan" style="margin-top:6px"></div>
 
   <div class="pv"><h3>Так будет выглядеть пост</h3>
-    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk">🎁 Участвовать</div></div></div>
+    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk">🎁 Участвовать</div></div></div>
 </main>
 <div class="bar"><button class="btn" id="go">Опубликовать</button></div>
 <div class="toast" id="toast"></div>
@@ -240,7 +240,7 @@ $('ad').onclick=addCh;$('rc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault
 
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function draw(){
-  $('pt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
+  $('pvt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
   $('pp').innerHTML=esc($('pz').value.trim()||'…');
   $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
   $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', ')):'';
