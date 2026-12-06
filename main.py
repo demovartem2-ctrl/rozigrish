@@ -1,15 +1,14 @@
 import asyncio
 import logging
 import os
-import json
-from datetime import datetime, timedelta
+from datetime import datetime
 import pytz
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
-    WebAppInfo, LabeledPrice, PreCheckoutQuery
+    WebAppInfo, PreCheckoutQuery, BotCommand
 )
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -22,7 +21,7 @@ import publisher
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
-ADMIN_ID = 26
+ADMIN_ID = int(os.getenv("ADMIN_ID", "26"))  # лучше задать свой ID в переменной ADMIN_ID на Render
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -32,11 +31,18 @@ dp = Dispatcher(storage=MemoryStorage())
 router = Router()
 dp.include_router(router)
 
+END_TYPES = ("time", "participants", "both", "manual")
+G_TYPES = ("random", "fast_click")
+
 
 # --- ВЕБ-СЕРВЕР (Mini App создания и Mini App участия) ---
 async def handle_index(request):
     with open("index.html", "r", encoding="utf-8") as f:
         return web.Response(text=f.read(), content_type='text/html')
+
+
+async def handle_health(request):
+    return web.Response(text="ok")
 
 
 async def handle_create_giveaway(request):
@@ -50,18 +56,37 @@ async def handle_create_giveaway(request):
             return err("❌ Не удалось определить аккаунт. Откройте «Создать розыгрыш» из чата с ботом.")
         user_id = int(user["id"])
 
-        channel = data.get("channel", "").strip()
+        channel = str(data.get("channel", "")).strip()
         if not channel:
             return err("❌ Не указан канал")
 
-        prize = data.get("prize", "Не указан")
+        prize = str(data.get("prize") or "").strip()[:200]
+        if not prize:
+            return err("Укажите, что разыгрываем")
         g_type = data.get("type", "random")
-        winners = int(data.get("winners", 1))
+        if g_type not in G_TYPES:
+            g_type = "random"
+        try:
+            winners = max(1, min(50, int(data.get("winners", 1))))
+        except (TypeError, ValueError):
+            winners = 1
+        if g_type == "fast_click":
+            winners = 1
         end_type = data.get("endType", "time")
+        if end_type not in END_TYPES:
+            return err("Неверный способ завершения")
         end_time_str = data.get("endTime", "")
-        target_part = data.get("targetPart")
-        req_channels_raw = data.get("reqChannels", "")
-        post_text = data.get("postText", "Участвуйте!")
+        req_channels_raw = str(data.get("reqChannels", "") or "")
+        post_text = str(data.get("postText") or "Участвуйте!").strip()[:1500] or "Участвуйте!"
+
+        target_part = None
+        if end_type in ("participants", "both"):
+            try:
+                target_part = int(data.get("targetPart"))
+            except (TypeError, ValueError):
+                return err("Укажите число участников, от 2")
+            if target_part < 2:
+                return err("Число участников должно быть от 2")
 
         try:
             chat = await bot.get_chat(channel)
@@ -80,6 +105,8 @@ async def handle_create_giveaway(request):
             return err("Не удалось проверить, что вы администратор канала")
 
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
+        if len(req_channels) > 10:
+            return err("Слишком много обязательных подписок (максимум 10)")
         # бот должен быть админом в каналах-условиях, иначе подписку не проверить
         for rc in req_channels:
             try:
@@ -124,7 +151,7 @@ async def handle_create_giveaway(request):
                     "publish_at": publish_at.isoformat()})
             except Exception as e:
                 logger.error(f"Не удалось запланировать: {e}")
-                return err("Планирование не настроено: выполните SQL для таблицы scheduled_giveaways")
+                return err("Планирование не настроено: выполните setup.sql в Supabase (таблица scheduled_giveaways)")
             return web.json_response({"status": "ok", "scheduled": True, "plan": plan})
 
         try:
@@ -145,6 +172,7 @@ async def start_web_server():
     app = web.Application()
     join_api.setup(app, lambda: bot, ADMIN_ID)
     app.router.add_get('/', handle_index)
+    app.router.add_get('/health', handle_health)
     app.router.add_post('/api/create_giveaway', handle_create_giveaway)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -215,19 +243,21 @@ async def join_giveaway(callback: CallbackQuery):
         await callback.answer(f"❌ Ты не подписан на: {', '.join(not_sub)}. Подпишись и нажми снова!", show_alert=True)
         return
 
+    name = callback.from_user.username or callback.from_user.full_name
     if gw.get('giveaway_type') == 'fast_click':
-        added = db.add_participant(gw["id"], callback.from_user.id, callback.from_user.username or callback.from_user.full_name)
-        if added:
-            db.finish_giveaway(gw["id"])
-            db.save_winners(gw["id"], [{"user_id": callback.from_user.id, "username": callback.from_user.username or callback.from_user.full_name}])
+        added = db.add_participant(gw["id"], callback.from_user.id, name)
+        if added and db.claim_finish(gw["id"]):  # атомарно: победить может только один
+            db.save_winners(gw["id"], [{"user_id": callback.from_user.id, "username": name}])
             winner_name = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
             await callback.answer("⚡ ТЫ ПОБЕДИЛ!", show_alert=True)
             await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {winner_name}", parse_mode="HTML")
         else:
+            if added:
+                db.remove_participant(gw["id"], callback.from_user.id)
             await callback.answer("❌ Опоздал! Кто-то уже забрал приз.", show_alert=True)
         return
 
-    added = db.add_participant(gw["id"], callback.from_user.id, callback.from_user.username or callback.from_user.full_name)
+    added = db.add_participant(gw["id"], callback.from_user.id, name)
     if added:
         await callback.answer("✅ Ты участвуешь! Удачи! 🍀", show_alert=True)
     else:
@@ -248,12 +278,27 @@ async def check_subscription(user_id: int, channels: list):
     return len(not_sub) == 0, not_sub
 
 
+def main_menu(user_id: int) -> InlineKeyboardMarkup:
+    auth = join_api.url_auth(user_id)
+    rows = [
+        [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?{auth}"))],
+        [InlineKeyboardButton(text="📋 Мои розыгрыши", web_app=WebAppInfo(url=f"{BASE_URL}/my?{auth}"))],
+        [InlineKeyboardButton(text="💖 Поддержать проект", web_app=WebAppInfo(url=f"{BASE_URL}/donate?{auth}"))],
+    ]
+    if user_id == ADMIN_ID:
+        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", web_app=WebAppInfo(url=f"{BASE_URL}/admin?{auth}"))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 @router.message(Command("start"))
 async def cmd_start(message: Message, command: CommandObject):
     # Участник пришёл из поста: открываем Mini App участия (подписка бота не нужна)
     arg = command.args or ""
     if arg.startswith("join_"):
         gid = arg[5:]
+        if not gid.isdigit():
+            await message.answer("Ссылка на розыгрыш повреждена. Откройте розыгрыш из поста ещё раз.")
+            return
         label = "🎲 Участвовать"
         try:
             row = db.supabase.table("giveaways").select("status").eq("id", int(gid)).execute()
@@ -269,19 +314,27 @@ async def cmd_start(message: Message, command: CommandObject):
         )
         return
 
-    user_id = message.from_user.id
-    auth = join_api.url_auth(user_id)
-
-    rows = [
-        [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?{auth}"))],
-        [InlineKeyboardButton(text="📋 Мои розыгрыши", web_app=WebAppInfo(url=f"{BASE_URL}/my?{auth}"))],
-        [InlineKeyboardButton(text="💖 Поддержать проект", web_app=WebAppInfo(url=f"{BASE_URL}/donate?{auth}"))],
-    ]
-    if user_id == ADMIN_ID:
-        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", web_app=WebAppInfo(url=f"{BASE_URL}/admin?{auth}"))])
     await message.answer(
         "👋 Привет! Здесь можно создавать розыгрыши в своих каналах. Сервис бесплатный.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
+        reply_markup=main_menu(message.from_user.id)
+    )
+
+
+@router.message(Command("menu", "create", "my"))
+async def cmd_menu(message: Message):
+    await message.answer("Выберите действие:", reply_markup=main_menu(message.from_user.id))
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message):
+    await message.answer(
+        "ℹ️ <b>Как это работает</b>\n\n"
+        "1. Добавьте бота администратором в свой канал.\n"
+        "2. Нажмите «Создать розыгрыш», заполните поля и опубликуйте.\n"
+        "3. В «Моих розыгрышах» можно поставить приём участников на паузу, исключить человека, "
+        "завершить розыгрыш досрочно и получить список участников.\n\n"
+        "Команды: /start, /menu, /donate, /help",
+        parse_mode="HTML", reply_markup=main_menu(message.from_user.id)
     )
 
 
@@ -307,6 +360,15 @@ async def main():
     asyncio.create_task(scheduler.check_giveaways(bot))
     asyncio.create_task(join_api.results_watcher(lambda: bot))
     asyncio.create_task(publisher.scheduler_loop(lambda: bot))
+    try:
+        await bot.set_my_commands([
+            BotCommand(command="start", description="Главное меню"),
+            BotCommand(command="menu", description="Создать розыгрыш и мои розыгрыши"),
+            BotCommand(command="donate", description="Поддержать проект"),
+            BotCommand(command="help", description="Как это работает"),
+        ])
+    except Exception as e:
+        logger.warning("set_my_commands: %s", e)
     await dp.start_polling(bot)
 
 
