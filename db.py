@@ -69,6 +69,13 @@ def claim_finish(giveaway_id: int) -> bool:
     except Exception:
         return False
 
+def reopen(giveaway_id: int):
+    """Откатывает claim_finish, если подведение итогов упало: розыгрыш снова можно завершить."""
+    try:
+        supabase.table("giveaways").update({"status": "active"}).eq("id", giveaway_id).execute()
+    except Exception:
+        pass
+
 def add_participant(giveaway_id: int, user_id: int, username: str | None):
     try:
         gw = supabase.table("giveaways").select("status").eq("id", giveaway_id).execute()
