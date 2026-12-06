@@ -5,6 +5,8 @@ import hmac
 import hashlib
 import random
 import asyncio
+import csv
+import io
 import time
 import logging
 import re
@@ -13,7 +15,8 @@ import pytz
 from urllib.parse import parse_qsl
 from aiohttp import web
 import db
-from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton
+import publisher
+from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
 TOKEN = os.getenv("BOT_TOKEN")
 logger = logging.getLogger(__name__)
@@ -281,6 +284,30 @@ def _user(request):
     return user
 
 
+async def _notify_results(bot, gw):
+    """Личные сообщения победителям и организатору, когда итоги подведены."""
+    winners = await asyncio.to_thread(_winners_of, gw) or []
+    prize = gw.get("prize") or "розыгрыш"
+    creator = gw.get("creator_id")
+    contact = None
+    if creator:
+        n = await _uname(bot, creator)
+        contact = n if n and n.startswith("@") else None
+    for w in winners:
+        try:
+            tail = f"\nЗа призом обратитесь к организатору: {contact}" if contact else "\nОрганизатор свяжется с вами."
+            await bot.send_message(w["user_id"], f"🏆 Поздравляем! Вы победили в розыгрыше «{prize}».{tail}")
+        except Exception:
+            pass
+        await asyncio.sleep(0.05)
+    if creator:
+        lst = ", ".join(f"{_name(w.get('username'))} (ID {w['user_id']})" for w in winners) or "победителей нет"
+        try:
+            await bot.send_message(creator, f"🏁 Розыгрыш «{prize}» завершён.\nПобедители: {lst}")
+        except Exception:
+            pass
+
+
 def _pending_buttons():
     r = (db.supabase.table("giveaways").select("*").eq("status", "finished")
          .or_("result_btn.is.null,result_btn.eq.false").order("id", desc=True).limit(50).execute())
@@ -319,6 +346,11 @@ async def results_watcher(get_bot):
                             logger.warning("result button %s: %s", gid, e)
                     await asyncio.to_thread(_mark_button, gid)
                     seen.pop(gid, None)
+                    if gw.get("winners") is not None:  # старые розыгрыши без сохранённых итогов не трогаем
+                        try:
+                            await _notify_results(bot, gw)
+                        except Exception as e:
+                            logger.warning("notify results %s: %s", gid, e)
         except Exception as e:
             logger.warning("results_watcher: %s", e)
         await asyncio.sleep(20)
@@ -421,7 +453,7 @@ async def api_my(request):
     counts = await asyncio.gather(*[asyncio.to_thread(_count, g["id"]) for g in gs])
     items = [{"id": g["id"], "title": g.get("channel_title") or "Канал", "prize": g.get("prize"),
               "status": g.get("status"), "participants": counts[i], "closed": bool(g.get("entries_closed")),
-              "ends_at": _iso(g.get("end_time")), "post_url": _post_url(g)} for i, g in enumerate(gs)]
+              "ends_at": _iso(g.get("end_time")), "post_url": _post_url(g), "type": g.get("giveaway_type"), "end_type": g.get("end_type")} for i, g in enumerate(gs)]
     return web.json_response({
         "total": total, "active": sum(1 for g in gs if g.get("status") == "active"), "items": items,
         "scheduled": [{"id": s["id"], "title": s.get("channel_title"), "prize": s.get("prize"),
@@ -452,10 +484,13 @@ async def api_my_participants(request):
 async def api_my_ban(request):
     d = await _json(request)
     try:
-        gid, uid = int(d.get("g")), int(d.get("user_id"))
+        gid = int(d.get("g"))
     except (TypeError, ValueError):
         return web.json_response({"ok": False, "message": "Неверные данные"})
     await _owned(request, gid)
+    uid = await resolve_user(request.app["get_bot"](), d.get("user_id"))
+    if not uid:
+        return web.json_response({"ok": False, "message": NOT_FOUND})
     if d.get("ban"):
         ok = await asyncio.to_thread(db.ban_user, uid, gid)
         await asyncio.to_thread(db.remove_participant, gid, uid)
@@ -493,6 +528,49 @@ async def api_my_cancel(request):
         return db.update_scheduled(sid, {"status": "cancelled"}, "pending")
 
     return web.json_response({"ok": await asyncio.to_thread(q)})
+
+
+async def api_my_finish(request):
+    d = await _json(request)
+    try:
+        gid = int(d.get("g"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "message": "Неверные данные"})
+    user, gw = await _owned(request, gid)
+    if gw.get("status") != "active":
+        return web.json_response({"ok": False, "message": "Розыгрыш уже завершён"})
+    if gw.get("giveaway_type") == "fast_click":
+        return web.json_response({"ok": False, "message": "Этот розыгрыш завершится сам, когда кто-то нажмёт первым"})
+    winners = await publisher.finish_now(request.app["get_bot"](), gw)
+    return web.json_response({"ok": True, "winners": len(winners)})
+
+
+async def api_my_export(request):
+    d = await _json(request)
+    try:
+        gid = int(d.get("g"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "message": "Неверные данные"})
+    user, gw = await _owned(request, gid)
+
+    def q():
+        return (db.supabase.table("participants").select("id,user_id,username").eq("giveaway_id", gid)
+                .order("id").limit(10000).execute().data or [])
+
+    rows = await asyncio.to_thread(q)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ticket", "user_id", "username"])
+    for r in rows:
+        w.writerow([r["id"], r["user_id"], r.get("username") or ""])
+    data = ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM, чтобы Excel не ломал кириллицу
+    try:
+        await request.app["get_bot"]().send_document(
+            user["id"], BufferedInputFile(data, filename=f"participants_{gid}.csv"),
+            caption=f"Участники розыгрыша «{gw.get('prize')}»: {len(rows)}")
+    except Exception as e:
+        return web.json_response({"ok": False, "message": f"Не удалось отправить файл: {e}"})
+    return web.json_response({"ok": True, "count": len(rows)})
 
 
 # ---------- админ: статистика и блокировки ----------
@@ -626,6 +704,8 @@ def setup(app: web.Application, get_bot, admin_id: int):
     app.router.add_post("/api/my/ban", api_my_ban)
     app.router.add_post("/api/my/close", api_my_close)
     app.router.add_post("/api/my/cancel", api_my_cancel)
+    app.router.add_post("/api/my/finish", api_my_finish)
+    app.router.add_post("/api/my/export", api_my_export)
     app.router.add_get("/api/admin/stats", api_admin_stats)
     app.router.add_get("/api/admin/bans", api_admin_bans)
     app.router.add_post("/api/admin/ban", api_admin_ban)
