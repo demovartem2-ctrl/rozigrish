@@ -32,18 +32,24 @@ def label(dt: datetime, now: datetime | None = None) -> str:
     return f"{day} в {dt:%H:%M}"
 
 
+def btn_text(g_type: str) -> str:
+    return "⚡ КЛИК!" if g_type == "fast_click" else "🎁 Участвовать"
+
+
 def build_text(p: dict) -> str:
     # всё, что ввёл пользователь, экранируем: иначе символы < > & ломают HTML-разметку и пост не уходит
     e = lambda v: html.escape(str(v if v is not None else ""))
     req = f"\n📌 <b>Условия:</b> подписка на {e(', '.join(map(str, p['req_channels'])))}" if p["req_channels"] else ""
     mode = "⚡ <b>Первый нажавший забирает приз!</b>" if p["g_type"] == "fast_click" else f"👑 <b>Победителей:</b> {int(p['winners'])}"
-    return (f"🔥 <b>РОЗЫГРЫШ</b>\n\n{e(p['post_text'])}\n\n🎁 <b>Приз:</b> {e(p['prize'])}\n{mode}\n{req}"
-            f"\n\n👇 Жми кнопку ниже, чтобы участвовать!")
+    head = "⚡ <b>ФАСТ-КЛИК</b>" if p["g_type"] == "fast_click" else "🔥 <b>РОЗЫГРЫШ</b>"
+    foot = "👇 Жми кнопку! Кто нажмёт первым, тот и победил" if p["g_type"] == "fast_click" else "👇 Жми кнопку ниже, чтобы участвовать!"
+    return (f"{head}\n\n{e(p['post_text'])}\n\n🎁 <b>Приз:</b> {e(p['prize'])}\n{mode}\n{req}"
+            f"\n\n{foot}")
 
 
 async def publish(bot, p: dict):
     """Отправляет пост в канал и создаёт розыгрыш в базе. Возвращает id розыгрыша."""
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎁 Участвовать", callback_data="join_giveaway")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=btn_text(p["g_type"]), callback_data="join_giveaway")]])
     msg = await asyncio.wait_for(
         bot.send_message(p["chat_id"], build_text(p), reply_markup=kb, parse_mode="HTML"), timeout=15.0)
     gid = None
@@ -67,7 +73,7 @@ async def publish(bot, p: dict):
         await bot.edit_message_reply_markup(
             chat_id=p["chat_id"], message_id=msg.message_id,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🎁 Участвовать", url=f"https://t.me/{me.username}?start=join_{gid}")]]))
+                [InlineKeyboardButton(text=btn_text(p["g_type"]), url=f"https://t.me/{me.username}?start=join_{gid}")]]))
     except Exception as e:
         logger.error("Не удалось заменить кнопку: %s", e)
     return gid
