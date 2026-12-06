@@ -113,6 +113,10 @@ input:focus{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a
 .tg i{position:absolute;inset:0;border-radius:15px;background:var(--s2);transition:background-color .3s}
 .tg i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .3s cubic-bezier(.3,1.3,.5,1)}
 .tg input:checked+i{background:var(--a)}.tg input:checked+i::after{transform:translateX(20px)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
+.acts .mini{padding:12px 8px}
+.mini.danger{color:#dc2626;border-color:color-mix(in srgb,#dc2626 40%,var(--ln))}
+.add2{display:flex;gap:8px}.add2 input{flex:1;min-width:0}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
 </style>
 </head>
@@ -137,7 +141,11 @@ input:focus{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a
   <div id="v-det" class="hid">
     <button class="mini" id="bk" style="margin-bottom:12px">← Назад</button>
     <div class="card" id="dc"></div>
+    <div class="acts"><button class="mini danger" id="fin">Завершить сейчас</button><button class="mini" id="exp">Список участников в чат</button></div>
     <div class="row" id="rowc"><span>Приём участников</span><label class="tg"><input type="checkbox" id="tgc" checked><i></i></label></div>
+    <div id="banbox"><h3 class="sh">Запретить участвовать</h3>
+    <div class="add2"><input id="bid" placeholder="ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mini" id="bgo">Запретить</button></div>
+    <p class="mt" style="text-align:left;padding:8px 2px">Только для этого розыгрыша. Во всех остальных человек сможет участвовать.</p></div>
     <h3 class="sh" id="ph">Участники</h3><div class="lst" id="pl"></div>
     <div id="bw" class="hid"><h3 class="sh">Исключённые</h3><div class="lst" id="bl"></div></div>
   </div>
@@ -208,7 +216,7 @@ async function loadList(){
     $('sch-wrap').classList.toggle('hid',!j.scheduled.length);
     $('sch').innerHTML=j.scheduled.map(s=>`<div class="pr"><span><b>${esc(s.prize||'')}</b><em>${esc(s.title||'')} · публикация ${fmt(s.publish_at)}${s.end_at?', итоги '+fmt(s.end_at):''}</em></span><button class="mini" data-s="${s.id}">Отменить</button></div>`).join('');
     $('sch').querySelectorAll('.mini').forEach(b=>b.onclick=()=>cancelS(+b.dataset.s));
-    $('gl').innerHTML=j.items.length?j.items.map(g=>{const st=g.status!=='active'?['Завершён','']:g.closed?['Пауза','']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'&&g.ends_at?' · итоги '+fmt(g.ends_at):''}</em></span><i class="${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">Вы ещё не создавали розыгрышей</p>';
+    $('gl').innerHTML=j.items.length?j.items.map(g=>{const st=g.status!=='active'?['Завершён','']:g.closed?['Пауза','']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'?(g.ends_at?' · итоги '+fmt(g.ends_at):g.end_type==='manual'?' · без срока':''):''}</em></span><i class="${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">Вы ещё не создавали розыгрышей</p>';
     $('gl').querySelectorAll('.ur').forEach(b=>b.onclick=()=>openG(+b.dataset.id));
   }catch(e){$('gl').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Откройте приложение из чата с ботом':'Не удалось загрузить')+'</p>'}
 }
@@ -218,6 +226,8 @@ async function openG(id){
   $('dc').innerHTML=`<b>${esc(g.prize||'')}</b><p>${esc(g.title)} · ${g.status==='active'?'идёт':'завершён'}</p>`+(g.post_url?'<p><a href="#" id="pu">Открыть пост</a></p>':'');
   if(g.post_url)$('pu').onclick=e=>{e.preventDefault();tg&&tg.openTelegramLink?tg.openTelegramLink(g.post_url):window.open(g.post_url,'_blank')};
   $('rowc').classList.toggle('hid',g.status!=='active');
+  $('fin').classList.toggle('hid',g.status!=='active'||g.type==='fast_click');
+  $('banbox').classList.toggle('hid',g.status!=='active');
   $('pl').innerHTML='<p class="mt">Загружаем…</p>';
   await loadP();
 }
@@ -232,8 +242,11 @@ async function loadP(){
     $('bl').querySelectorAll('.mini').forEach(b=>b.onclick=()=>ban(b.dataset.id,false));
   }catch(e){$('pl').innerHTML='<p class="mt">Не удалось загрузить</p>'}
 }
-async function ban(uid,on){buzz();try{const j=await api('/api/my/ban',{g:cur,user_id:uid,ban:on});if(!j.ok)throw new Error(j.message||'Ошибка');toast(on?'Участник исключён и не сможет участвовать':'Запрет снят');loadP()}catch(e){toast(e.message||'Не удалось',1)}}
+async function ban(uid,on){buzz();try{const j=await api('/api/my/ban',{g:cur,user_id:uid,ban:on});if(!j.ok)throw new Error(j.message||'Ошибка');toast(on?'Запрещено участвовать в этом розыгрыше':'Запрет снят');loadP();return true}catch(e){toast(e.message||'Не удалось',1);return false}}
 $('tgc').onchange=async()=>{const closed=!$('tgc').checked;try{const j=await api('/api/my/close',{g:cur,closed});if(!j.ok)throw new Error(j.message||'Ошибка');items[cur].closed=closed;toast(closed?'Приём участников приостановлен':'Приём участников открыт')}catch(e){$('tgc').checked=!closed;toast(e.message||'Не удалось',1)}};
+$('fin').onclick=()=>{const go=async ok=>{if(!ok)return;$('fin').disabled=true;try{const j=await api('/api/my/finish',{g:cur});if(!j.ok)throw new Error(j.message||'Ошибка');toast('Итоги подведены и опубликованы в канале');try{H&&H.notificationOccurred('success')}catch(e){}show('list');loadList()}catch(e){toast(e.message||'Не удалось завершить',1)}$('fin').disabled=false};const q='Завершить розыгрыш сейчас и выбрать победителей?';tg&&tg.showConfirm?tg.showConfirm(q,go):go(confirm(q))};
+$('exp').onclick=async()=>{$('exp').disabled=true;try{const j=await api('/api/my/export',{g:cur});if(!j.ok)throw new Error(j.message||'Ошибка');toast('Файл со списком отправлен вам в чат с ботом')}catch(e){toast(e.message||'Не удалось отправить',1)}$('exp').disabled=false};
+$('bgo').onclick=async()=>{const v=$('bid').value.trim();if(!v)return toast('Введите ID или @username',1);if(await ban(v,true))$('bid').value=''};
 $('bk').onclick=()=>{show('list');loadList()};
 loadList();
 [...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
