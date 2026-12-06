@@ -7,7 +7,6 @@ import random
 import asyncio
 import csv
 import io
-import time
 import logging
 import re
 from datetime import datetime, timezone, timedelta
@@ -230,9 +229,10 @@ async def api_join(request):
     user, gw = await _ctx(request)
     bot = request.app["get_bot"]()
     fail = lambda m: web.json_response({"ok": False, "message": m})
+    fast = gw.get("giveaway_type") == "fast_click"
 
     if gw.get("status") != "active":
-        return fail("Розыгрыш уже завершён")
+        return fail("Опоздали: приз уже забрали" if fast else "Розыгрыш уже завершён")
 
     if gw.get("entries_closed"):
         return fail("Организатор приостановил приём участников")
@@ -260,19 +260,22 @@ async def api_join(request):
     name = user.get("username") or user.get("first_name") or str(user["id"])
     st = await asyncio.to_thread(_add, gw["id"], user["id"], name)
     if st == "closed":
-        return fail("Опоздали: приз уже забрали" if gw.get("giveaway_type") == "fast_click" else "Розыгрыш уже завершён")
+        return fail("Опоздали: приз уже забрали" if fast else "Розыгрыш уже завершён")
     if st == "error":
         return fail("Не удалось записать участие. Попробуйте ещё раз")
-    ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
 
-    if gw.get("giveaway_type") == "fast_click":
-        await asyncio.to_thread(db.finish_giveaway, gw["id"])
+    if fast:
+        # атомарно: закрыть розыгрыш может только один человек, остальные опоздали
+        if not await asyncio.to_thread(db.claim_finish, gw["id"]):
+            await asyncio.to_thread(db.remove_participant, gw["id"], user["id"])
+            return fail("Опоздали: приз уже забрали")
         await asyncio.to_thread(db.save_winners, gw["id"], [{"user_id": user["id"], "username": name}])
         who = f"@{user['username']}" if user.get("username") else name
         try:
             await bot.send_message(gw["chat_id"], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {who}", parse_mode="HTML")
         except Exception:
             pass
+    ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
     n = await asyncio.to_thread(_count, gw["id"])
     return web.json_response({"ok": True, "ticket": ticket, "dice": dice, "participants": n})
 
@@ -493,10 +496,11 @@ async def api_my_ban(request):
         return web.json_response({"ok": False, "message": NOT_FOUND})
     if d.get("ban"):
         ok = await asyncio.to_thread(db.ban_user, uid, gid)
-        await asyncio.to_thread(db.remove_participant, gid, uid)
+        if ok:
+            await asyncio.to_thread(db.remove_participant, gid, uid)
     else:
         ok = await asyncio.to_thread(db.unban_user, uid, gid)
-    return web.json_response({"ok": ok, "message": None if ok else "Не удалось сохранить: нужна таблица bans (SQL из инструкции)"})
+    return web.json_response({"ok": ok, "message": None if ok else "Не удалось сохранить: нужна таблица bans (выполните setup.sql в Supabase)"})
 
 
 async def api_my_close(request):
@@ -509,7 +513,7 @@ async def api_my_close(request):
     try:
         await asyncio.to_thread(db.set_closed, gid, bool(d.get("closed")))
     except Exception:
-        return web.json_response({"ok": False, "message": "Не удалось: нужна колонка entries_closed (SQL из инструкции)"})
+        return web.json_response({"ok": False, "message": "Не удалось: нужна колонка entries_closed (выполните setup.sql в Supabase)"})
     return web.json_response({"ok": True})
 
 
@@ -542,6 +546,8 @@ async def api_my_finish(request):
     if gw.get("giveaway_type") == "fast_click":
         return web.json_response({"ok": False, "message": "Этот розыгрыш завершится сам, когда кто-то нажмёт первым"})
     winners = await publisher.finish_now(request.app["get_bot"](), gw)
+    if winners is None:
+        return web.json_response({"ok": False, "message": "Розыгрыш уже завершён"})
     return web.json_response({"ok": True, "winners": len(winners)})
 
 
@@ -569,7 +575,7 @@ async def api_my_export(request):
             user["id"], BufferedInputFile(data, filename=f"participants_{gid}.csv"),
             caption=f"Участники розыгрыша «{gw.get('prize')}»: {len(rows)}")
     except Exception as e:
-        return web.json_response({"ok": False, "message": f"Не удалось отправить файл: {e}"})
+        return web.json_response({"ok": False, "message": f"Не удалось отправить файл. Откройте чат с ботом и нажмите /start, затем повторите ({e})"})
     return web.json_response({"ok": True, "count": len(rows)})
 
 
@@ -625,7 +631,7 @@ async def api_admin_ban(request):
     else:
         ok = await asyncio.to_thread(db.unban_user, uid, None)
     return web.json_response({"ok": ok, "user_id": uid,
-                              "message": None if ok else "Не удалось сохранить: нужна таблица bans (SQL из инструкции)"})
+                              "message": None if ok else "Не удалось сохранить: нужна таблица bans (выполните setup.sql в Supabase)"})
 
 
 # ---------- пожертвования (Telegram Stars) ----------
@@ -652,6 +658,7 @@ async def api_donate_invoice(request):
             prices=[LabeledPrice(label="Пожертвование", amount=n)])
         return web.json_response({"ok": True, "link": link})
     except Exception as e:
+        logger.error("donate create_invoice_link failed: %s", e)
         return web.json_response({"ok": False, "message": str(e)})
 
 
