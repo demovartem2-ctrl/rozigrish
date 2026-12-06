@@ -200,6 +200,7 @@ async def api_giveaway(request):
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
     out = {
         "title": gw.get("channel_title") or "Розыгрыш",
+        "type": gw.get("giveaway_type"),
         "prize": gw.get("prize"),
         "ends_at": _iso(gw.get("end_time")),
         "now": datetime.now(timezone.utc).isoformat(),
