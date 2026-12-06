@@ -202,7 +202,7 @@ async function loadList(){
     $('sch-wrap').classList.toggle('hid',!j.scheduled.length);
     $('sch').innerHTML=j.scheduled.map(s=>`<div class="pr"><span><b>${esc(s.prize||'')}</b><em>${esc(s.title||'')} · публикация ${fmt(s.publish_at)}${s.end_at?', итоги '+fmt(s.end_at):''}</em></span><button class="mini" data-s="${s.id}">Отменить</button></div>`).join('');
     $('sch').querySelectorAll('.mini').forEach(b=>b.onclick=()=>cancelS(+b.dataset.s));
-    $('gl').innerHTML=j.items.length?j.items.map(g=>{const st=g.status!=='active'?['Завершён','']:g.closed?['Пауза','']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'?(g.ends_at?' · итоги '+fmt(g.ends_at):g.end_type==='manual'?' · без срока':''):''}</em></span><i class="${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">Вы ещё не создавали розыгрышей</p>';
+    $('gl').innerHTML=j.items.length?j.items.map(g=>{const st=g.status!=='active'?['Завершён','']:g.closed?['Пауза','']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'?(g.type==='fast_click'?' · ⚡ фаст-клик':g.ends_at?' · итоги '+fmt(g.ends_at):g.end_type==='manual'?' · без срока':''):''}</em></span><i class="${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">Вы ещё не создавали розыгрышей</p>';
     $('gl').querySelectorAll('.ur').forEach(b=>b.onclick=()=>openG(+b.dataset.id));
   }catch(e){$('gl').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Откройте приложение из чата с ботом':'Не удалось загрузить')+'</p>'}
 }
@@ -213,6 +213,7 @@ async function openG(id){
   if(g.post_url)$('pu').onclick=e=>{e.preventDefault();openTg(g.post_url)};
   $('rowc').classList.toggle('hid',g.status!=='active');
   $('fin').classList.toggle('hid',g.status!=='active');  /* завершить можно любой идущий розыгрыш */
+  $('fin').textContent=g.type==='fast_click'?'Закрыть без победителя':'Завершить сейчас';
   $('banbox').classList.toggle('hid',g.status!=='active');
   $('pl').innerHTML='<p class="mt">Загружаем…</p>';
   await loadP();
@@ -231,7 +232,7 @@ async function loadP(){
 async function ban(uid,on){buzz();try{const j=await api('/api/my/ban',{g:cur,user_id:uid,ban:on});if(!j.ok)throw new Error(j.message||'Ошибка');toast(on?'Запрещено участвовать в этом розыгрыше':'Запрет снят');loadP();return true}catch(e){toast(e.message||'Не удалось',1);return false}}
 $('tgc').onchange=async()=>{const closed=!$('tgc').checked;try{const j=await api('/api/my/close',{g:cur,closed});if(!j.ok)throw new Error(j.message||'Ошибка');items[cur].closed=closed;toast(closed?'Приём участников приостановлен':'Приём участников открыт')}catch(e){$('tgc').checked=!closed;toast(e.message||'Не удалось',1)}};
 $('fin').onclick=async()=>{
-  if(!await ask('Завершить розыгрыш сейчас и выбрать победителей? Это нельзя отменить.','Завершить',true))return;
+  if(!await ask(items[cur]&&items[cur].type==='fast_click'?'Закрыть фаст-клик? Победителя не будет, это нельзя отменить.':'Завершить розыгрыш сейчас и выбрать победителей? Это нельзя отменить.','Завершить',true))return;
   const b=$('fin');b.disabled=true;
   try{const j=await api('/api/my/finish',{g:cur});if(!j.ok)throw new Error(j.message||'Ошибка');toast('Итоги подведены и опубликованы в канале');buzz('medium');show('list');loadList()}
   catch(e){toast(e.message||'Не удалось завершить',1)}
