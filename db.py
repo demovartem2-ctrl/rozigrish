@@ -8,7 +8,10 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# --- ПОДПИСКИ ---
+_rng = random.SystemRandom()  # честный выбор победителей (не псевдослучайный Mersenne Twister)
+
+
+# --- ПОДПИСКИ (оставлено для совместимости со старой базой) ---
 def get_subscription(user_id: int):
     response = supabase.table("user_subscriptions").select("*").eq("user_id", user_id).execute()
     if not response.data:
@@ -25,11 +28,10 @@ def check_active_sub(user_id: int):
     sub = get_subscription(user_id)
     if not sub or not sub.get('sub_until'):
         return False
-    # Проверяем, не истекла ли подписка
     try:
         end_time = datetime.fromisoformat(sub['sub_until'].replace('Z', '+00:00'))
         return end_time > datetime.now(pytz.utc)
-    except:
+    except Exception:
         return False
 
 # --- РОЗЫГРЫШИ ---
@@ -56,6 +58,16 @@ def get_participants_count(giveaway_id: int):
 
 def finish_giveaway(giveaway_id: int):
     supabase.table("giveaways").update({"status": "finished"}).eq("id", giveaway_id).execute()
+
+def claim_finish(giveaway_id: int) -> bool:
+    """Атомарно закрывает розыгрыш. True получает только тот, кто закрыл первым:
+    так «кто первый» не даёт двух победителей, а итоги не публикуются дважды."""
+    try:
+        r = (supabase.table("giveaways").update({"status": "finished"})
+             .eq("id", giveaway_id).eq("status", "active").execute())
+        return bool(r.data)
+    except Exception:
+        return False
 
 def add_participant(giveaway_id: int, user_id: int, username: str | None):
     try:
@@ -91,7 +103,7 @@ def get_random_winners(giveaway_id: int, count: int):
     if saved is not None:  # итоги уже подведены: отдаём тех же победителей
         return saved
     response = supabase.table("participants").select("user_id, username").eq("giveaway_id", giveaway_id).execute()
-    participants = response.data
+    participants = response.data or []
     try:  # забаненные не могут выиграть, даже если запретили уже после участия
         b = (supabase.table("bans").select("user_id")
              .or_(f"giveaway_id.is.null,giveaway_id.eq.{int(giveaway_id)}").execute().data or [])
@@ -99,8 +111,8 @@ def get_random_winners(giveaway_id: int, count: int):
         participants = [p for p in participants if p["user_id"] not in banned]
     except Exception:
         pass
-    random.shuffle(participants)
-    winners = participants[:count]
+    _rng.shuffle(participants)
+    winners = participants[:max(1, int(count or 1))]
     save_winners(giveaway_id, winners)
     return winners
 
