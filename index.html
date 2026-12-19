@@ -143,6 +143,17 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 .section-head{display:flex;align-items:center;gap:10px;margin:0 0 17px}.section-num{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;background:color-mix(in srgb,var(--a) 13%,var(--sf));color:var(--accent-ink);font-size:13px;font-weight:800}.section-head h2{font-size:16px;letter-spacing:-.02em;line-height:1.2}.section-head p{font-size:12px;color:var(--mu);line-height:1.4;margin-top:3px}
 .fld{margin-bottom:17px}.hint{font-size:12px;line-height:1.45;margin-top:7px}.step{border-radius:16px}.step button{min-width:44px;min-height:44px;border-radius:12px}.seg#s2 button{font-size:12px;line-height:1.3;padding-inline:2px}.add input{flex:1;min-width:0}.chips:empty{display:none}.chip{max-width:100%;overflow-wrap:anywhere}.chip button{min-width:32px;min-height:32px}.plan{background:color-mix(in srgb,var(--a) 6%,var(--sf))}.pv{margin:22px 0 8px}.pv h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;font-weight:750}.pv .card{padding:18px;border-left:3px solid var(--a)}.card .fk{border-radius:13px;padding:12px}.done{visibility:hidden}.done.on{visibility:visible}.done .ring{border-radius:28px;width:94px;height:94px}.done h2{font-size:26px;letter-spacing:-.035em}.done p{max-width:32ch}.done .btn{max-width:100%}.done.on .ring{box-shadow:0 14px 50px -15px color-mix(in srgb,var(--a) 55%,transparent)}
 
+
+/* Second-pass mobile layout: compact controls, accessible states, quiet depth. */
+:root{--surface-edge:color-mix(in srgb,var(--ln) 82%,var(--a));--ring:color-mix(in srgb,var(--a) 18%,transparent)}
+.heading .eyebrow{letter-spacing:.11em}.hd{margin-bottom:14px}.lead{max-width:none}.ib{background:color-mix(in srgb,var(--sf) 93%,var(--a))}
+.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.tool-row input{flex:1;min-width:120px}.tool-row .mini{background:var(--sf)}
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 5px;margin-bottom:12px}.chip-row::-webkit-scrollbar{display:none}.filter-chip{flex:none;min-height:40px;padding:8px 13px;border:1px solid var(--ln);border-radius:13px;font:650 13px/1.2 inherit;font-family:inherit;font-weight:650;font-size:13px;color:var(--mu);background:var(--sf);cursor:pointer}.filter-chip[aria-pressed=true]{color:var(--accent-ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--sf))}.filter-chip:active{transform:scale(.97)}
+.micro{font-size:12px;color:var(--mu);line-height:1.45}.subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}.subhead h3{margin:0}.subhead .micro{white-space:nowrap}.progress-track{height:7px;overflow:hidden;border-radius:20px;background:var(--s2);margin:7px 0}.progress-track>i{display:block;width:0;height:100%;border-radius:inherit;background:var(--a);transition:width .38s var(--ease)}
+@media(prefers-reduced-motion:reduce){.progress-track>i{transition:none!important}}
+
+.quicknav{position:sticky;top:0;z-index:6;background:var(--bg);padding:8px 0 11px;margin:0 0 7px}.quicknav.rise{animation:none}.stepnav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.stepnav button{min-height:44px;background:var(--sf);color:var(--mu);border:1px solid var(--ln);border-radius:13px;padding:5px 1px;font:650 11px/1.25 inherit;font-family:inherit;font-weight:650;font-size:11px;cursor:pointer}.stepnav button b{display:block;color:var(--accent-ink);font-size:10px;line-height:1.1;margin-bottom:3px}.stepnav button[aria-current=step]{background:color-mix(in srgb,var(--a) 11%,var(--sf));border-color:var(--a);color:var(--tx)}.draftline{display:flex;justify-content:space-between;gap:7px;align-items:center;margin-top:8px}.draftline button{border:0;background:none;color:var(--accent-ink);font:inherit;font-size:12px;font-weight:650;cursor:pointer;padding:5px}.draftline span{font-size:11px;color:var(--mu)}.form-section,.pv{scroll-margin-top:100px}.field-meta{display:flex;justify-content:space-between;gap:8px;align-items:center}.field-meta output{font-size:11px;color:var(--mu)}.preview-tag{display:inline-flex;font-size:11px;color:var(--accent-ink);font-weight:700;background:color-mix(in srgb,var(--a) 9%,var(--sf));padding:5px 9px;border-radius:8px;margin-bottom:8px}.pv .card{border-left:1px solid var(--ln);overflow:hidden}.pv-head{border-bottom:1px solid var(--ln);padding:0 0 10px;margin-bottom:10px;font-size:12px;color:var(--mu);display:flex;align-items:center;gap:7px}.pv-head:before{content:'✦';display:grid;place-items:center;background:var(--a);color:var(--on,#fff);width:28px;height:28px;border-radius:9px}.bar .micro{text-align:center;margin:0 0 6px}.bar{padding-top:12px}body{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 145px)}.form-section:focus-within{border-color:var(--surface-edge)}
+
 </style>
 </head>
 <body>
@@ -158,14 +169,15 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
   <p class="lead">Настройте приз, правила и публикацию. Бот подготовит пост для вашего канала.</p>
-  <section class="form-section"><div class="section-head"><span class="section-num">01</span><div><h2>Публикация</h2><p>Канал, приз и текст поста</p></div></div>
+  <nav class="quicknav" aria-label="Разделы создания"><div class="stepnav"><button data-jump="pub-section" aria-current="step"><b>01</b>Пост</button><button data-jump="rule-section"><b>02</b>Правила</button><button data-jump="cond-section"><b>03</b>Условия</button><button data-jump="preview-section"><b>04</b>Превью</button></div><div class="draftline"><span id="draft-status" role="status">Черновик хранится на устройстве</span><button id="draft-clear" type="button">Очистить</button></div></nav>
+  <section class="form-section" id="pub-section"><div class="section-head"><span class="section-num">01</span><div><h2>Публикация</h2><p>Канал, приз и текст поста</p></div></div>
 
   <div class="fld"><label for="ch">Канал для публикации</label><input id="ch" placeholder="@mychannel" autocapitalize="off" autocorrect="off"><p class="hint">Бот должен быть администратором канала.</p></div>
   <div class="fld"><label for="pz">Что разыгрываем</label><input id="pz" maxlength="200" placeholder="Например: 1000 ₽ или Telegram Premium"></div>
-  <div class="fld"><label for="tx">Текст поста <small>(необязательно)</small></label><textarea id="tx" rows="3" maxlength="1500" placeholder="Пара слов о розыгрыше"></textarea></div>
+  <div class="fld"><div class="field-meta"><label for="tx">Текст поста <small>(необязательно)</small></label><output id="text-count">0/1500</output></div><textarea id="tx" rows="3" maxlength="1500" placeholder="Пара слов о розыгрыше"></textarea></div>
 
   </section>
-  <section class="form-section"><div class="section-head"><span class="section-num">02</span><div><h2>Правила</h2><p>Механика и время розыгрыша</p></div></div>
+  <section class="form-section" id="rule-section"><div class="section-head"><span class="section-num">02</span><div><h2>Правила</h2><p>Механика и время розыгрыша</p></div></div>
   <div class="fld"><label>Как выбираем победителя</label>
     <div class="seg" id="s1"><i class="th"></i><button data-v="random">Случайно</button><button data-v="fast_click">⚡ Фаст-клик</button></div>
     <p class="hint hid" id="fastHint">⚡ Победитель определяется мгновенно: кто первым нажмёт кнопку «КЛИК», тот и выиграл. Время и число участников не нужны.</p>
@@ -184,19 +196,19 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
   </div>
 
   </section>
-  <section class="form-section"><div class="section-head"><span class="section-num">03</span><div><h2>Условия участия</h2><p>Настройте обязательные подписки</p></div></div>
+  <section class="form-section" id="cond-section"><div class="section-head"><span class="section-num">03</span><div><h2>Условия участия</h2><p>Добавьте каналы для подписки</p></div></div>
   <div class="fld"><label>Обязательные подписки <small>(необязательно)</small></label>
-    <div class="add"><input id="rc" placeholder="@channel" autocapitalize="off"><button id="ad">Добавить</button></div>
+    <div class="add"><input id="rc" placeholder="@channel или t.me/+…" autocapitalize="off"><button id="ad">Добавить</button></div>
     <div class="chips" id="chips"></div>
-    <p class="hint">Если подписки не нужны, оставьте пусто: участвовать смогут все.</p></div>
+    <p class="hint">Можно добавить любой канал, в том числе без админки бота. Если Telegram не позволит проверить подписку, она будет на доверии. Для приватного канала укажите ссылку-приглашение.</p></div>
 
   </section>
   <div class="card plan hid" id="plan" style="margin-top:6px"></div>
 
-  <div class="pv"><h3>Так будет выглядеть пост</h3>
-    <div class="card"><b>🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk" id="fkb">🎁 Участвовать</div></div></div>
+  <div class="pv" id="preview-section"><h3>Так будет выглядеть пост</h3>
+    <div class="card"><div class="pv-head" id="preview-channel">Ваш канал</div><b id="preview-title">🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk" id="fkb">🎁 Участвовать</div></div></div>
 </main>
-<div class="bar"><button class="btn" id="go">Опубликовать</button></div>
+<div class="bar"><p class="micro" id="action-context">Пост будет опубликован в указанном канале</p><button class="btn" id="go">Опубликовать</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="done" id="done" role="dialog" aria-modal="true" aria-labelledby="dh"><div class="ring"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></div><h2 id="dh">Розыгрыш опубликован</h2><p id="dp">Пост уже в вашем канале.</p><button class="btn" id="ok">Готово</button></div>
 
@@ -285,22 +297,24 @@ function win(d){S.win=Math.min(50,Math.max(1,S.win+d));$('wn').textContent=S.win
 $('m').onclick=()=>win(-1);$('p').onclick=()=>win(1);
 
 function norm(v){v=v.trim().replace(/^https?:\/\/t\.me\//i,'').replace(/^t\.me\//i,'');if(!v)return'';return/^-?\d+$/.test(v)?v:'@'+v.replace(/^@/,'')}
-function addCh(){const v=norm($('rc').value);if(v&&!S.chans.includes(v)){if(S.chans.length>=10)return toast('Можно добавить не более 10 каналов',1);S.chans.push(v);buzz()}$('rc').value='';chips();draw()}
+function normCondition(v){v=v.trim().replace(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\//i,'').replace(/\/+$/,'');if(!v)return'';if(/^(?:\+|joinchat\/)[A-Za-z0-9_-]{1,128}$/.test(v))return'https://t.me/'+v;if(/^-100\d{1,16}$/.test(v))return v;v=v.replace(/^@+/,'');return /^[A-Za-z0-9_]{1,32}$/.test(v)&&!/^\d+$/.test(v)?'@'+v.toLowerCase():null}
+function addCh(){const v=normCondition($('rc').value);if(v===null)return bad('rc','Укажите @username, ID -100… или ссылку-приглашение');if(v&&!S.chans.includes(v)){if(S.chans.length>=10)return toast('Можно добавить не более 10 каналов',1);S.chans.push(v);buzz()}$('rc').value='';chips();draw()}
 function chips(){$('chips').innerHTML=S.chans.map((c,i)=>`<span class="chip">${esc(c)}<button data-i="${i}" aria-label="Убрать">×</button></span>`).join('');
   $('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.chans.splice(+b.dataset.i,1);chips();draw()})}
 $('ad').onclick=addCh;$('rc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addCh()}};
 
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function draw(){
+  $('text-count').textContent=$('tx').value.length+'/1500';$('preview-channel').textContent=norm($('ch').value)||'Ваш канал';$('preview-title').textContent=S.type==='fast_click'?'⚡ ФАСТ-КЛИК':'🔥 РОЗЫГРЫШ';$('action-context').textContent=S.pub==='at'?'Запланированная публикация по Москве':'Пост будет опубликован в указанном канале';
   $('pvt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
   $('pp').innerHTML=esc($('pz').value.trim()||'…');
   $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
   $('fkb').textContent=S.type==='fast_click'?'⚡ КЛИК!':'🎁 Участвовать';
-  $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', ')):'';
+  $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', '))+'<br><small>Проверка подписок — там, где это доступно боту.</small>':'';
   $('pc').style.display=S.chans.length?'':'none';
   plan();
 }
-['tx','pz'].forEach(i=>$(i).oninput=draw);draw();
+['tx','pz','ch'].forEach(i=>$(i).oninput=draw);draw();
 
 /* отправка */
 let tt;function toast(m,err){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);if(err&&H)try{H.notificationOccurred('error')}catch(e){}}
@@ -320,13 +334,20 @@ $('go').onclick=async()=>{
   try{
     const r=await fetch('/api/create_giveaway?'+AU,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(d)});
     const j=await r.json();
-    if(j.status==='ok'){try{H&&H.notificationOccurred('success')}catch(e){}const pl=j.plan||{};$('dh').textContent=j.scheduled?'Розыгрыш запланирован':'Розыгрыш опубликован';$('dp').textContent=(j.scheduled?'Публикация: '+pl.publish+'.':'Пост уже в вашем канале.')+(pl.end?' Итоги: '+pl.end+'.':'');b.removeAttribute('aria-busy');$('done').classList.add('on');$('ok').focus();return}
+    if(j.status==='ok'){try{H&&H.notificationOccurred('success')}catch(e){}const pl=j.plan||{};$('dh').textContent=j.scheduled?'Розыгрыш запланирован':'Розыгрыш опубликован';$('dp').textContent=(j.scheduled?'Публикация: '+pl.publish+'.':'Пост уже в вашем канале.')+(pl.end?' Итоги: '+pl.end+'.':'');b.removeAttribute('aria-busy');$('done').classList.add('on');clearDraft();$('ok').focus();return}
     toast(j.message||'Не удалось опубликовать',1);
   }catch(e){toast('Нет связи с сервером. Попробуйте ещё раз',1)}
   b.disabled=false;b.removeAttribute('aria-busy');b.textContent=S.pub==='at'?'Запланировать':'Опубликовать';
 };
 $('ok').onclick=()=>tg?tg.close():location.reload();
-[...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
+const draftKey='rozigrish:draft:v2:'+ (UID||'browser'),draftFields=['ch','pz','tx','pt','tm','tp'];let draftTimer=null,restoring=false;
+function clearDraft(){clearTimeout(draftTimer);try{localStorage.removeItem(draftKey)}catch(e){}$('draft-status').textContent='Черновик очищен'}
+function saveDraft(){if(restoring||$('done').classList.contains('on'))return;clearTimeout(draftTimer);draftTimer=setTimeout(()=>{if($('done').classList.contains('on'))return;const fields=Object.fromEntries(draftFields.map(id=>[id,$(id).value]));try{localStorage.setItem(draftKey,JSON.stringify({fields,S}));$('draft-status').textContent='Черновик сохранён на устройстве'}catch(e){$('draft-status').textContent='Не удалось сохранить черновик'}},240)}
+function pick(id,v){const b=[...$(id).querySelectorAll('button')].find(x=>x.dataset.v===v);if(b)b.click()}
+function restoreDraft(){try{const d=JSON.parse(ls.get(draftKey)||'null');if(!d||!d.fields||!d.S)return;restoring=true;for(const id of draftFields)if(typeof d.fields[id]==='string')$(id).value=d.fields[id];S.win=Math.max(1,Math.min(50,+d.S.win||1));S.chans=Array.isArray(d.S.chans)?[...new Set(d.S.chans.map(x=>normCondition(String(x))).filter(Boolean))].slice(0,10):[];pick('s1',d.S.type);pick('s2',d.S.end);pick('s0',d.S.pub);$('wn').textContent=S.win;$('wl').textContent=plural(S.win);chips();draw();$('draft-status').textContent='Черновик восстановлен'}catch(e){}finally{restoring=false}}
+restoreDraft();document.querySelectorAll('.form-section').forEach(e=>{e.addEventListener('input',saveDraft);e.addEventListener('click',saveDraft)});$('draft-clear').onclick=()=>{if(!confirm('Очистить черновик розыгрыша?'))return;restoring=true;draftFields.forEach(id=>$(id).value='');$('rc').value='';S.win=1;S.chans=[];pick('s1','random');pick('s2','time');pick('s0','now');$('wn').textContent='1';$('wl').textContent=plural(1);chips();draw();restoring=false;clearDraft()};
+const navButtons=[...document.querySelectorAll('[data-jump]')];navButtons.forEach(b=>b.onclick=()=>{$(b.dataset.jump).scrollIntoView({block:'start'});buzz()});function navUpdate(){let active=navButtons[0];for(const b of navButtons)if($(b.dataset.jump).getBoundingClientRect().top<=155)active=b;navButtons.forEach(b=>{if(b===active)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')})}let queued=false;window.addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;navUpdate()})}},{passive:true});navUpdate();
+[...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket')||e.classList.contains('quicknav'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
 </script>
 </body>
 </html>

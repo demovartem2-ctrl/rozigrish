@@ -176,6 +176,18 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 .hd #brand{display:block;font-size:17px;line-height:1.25;color:var(--tx);font-weight:750;white-space:normal;overflow-wrap:anywhere;padding-right:0}.prize{padding:18px 14px;border:1px solid var(--ln);border-radius:24px;background:color-mix(in srgb,var(--sf) 88%,transparent);box-shadow:var(--shadow)}.prize small{display:inline-flex;font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:750;color:var(--accent-ink)}.prize h2{font-size:clamp(27px,7vw,36px);line-height:1.13;letter-spacing:-.045em;margin-top:7px}.stage{height:184px;position:relative;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--a) 15%,transparent),transparent 66%)}.f{background:linear-gradient(145deg,#fff2,#0002),var(--a);box-shadow:inset 0 0 0 1px #fff3,inset 0 -7px 20px #0001}.shadow{margin-top:22px}.cd{gap:7px;flex-wrap:wrap}.cd div{flex:1;min-width:0;max-width:95px;border-radius:16px;padding:10px 4px;box-shadow:var(--shadow)}.cd b{font-size:23px;letter-spacing:-.035em}.ticket.show{height:76px;margin-bottom:6px}.ticket b{color:var(--accent-ink);font-size:29px;font-weight:800;letter-spacing:.02em}.cnt{font-size:14px}.tasks h3{padding:15px 16px;font-weight:750}.t{padding:12px 14px;gap:10px}.t p{white-space:normal;line-height:1.35}.t a{min-height:40px;display:grid;place-items:center;padding:8px 10px;border-radius:12px;font-size:13px}.chk-btn{min-height:48px;color:var(--accent-ink)}.res{padding:18px 12px}.res h2{font-size:29px;letter-spacing:-.04em}.fb{width:clamp(172px,54vw,208px);height:auto;aspect-ratio:1;margin:24px auto 16px}.fb.ready::before,.fb.ready::after{animation-duration:2.8s}.fastbox{overflow:hidden;padding:0 0 8px}.fk{letter-spacing:.12em;margin:12px auto;font-size:11px;color:var(--accent-ink)}.msg{margin-top:25px;padding:30px 16px}.loading-view .stage,.loading-view .cd,.loading-view .cnt,.loading-view .tasks,.loading-view .fastbox,.loading-view .fk{display:none}.loading-view .prize h2{color:var(--mu);font-size:22px}.loading-view .prize{padding:30px 14px}.loading-view .prize h2::before{content:"";display:inline-block;width:15px;height:15px;border:2px solid var(--mu);border-right-color:transparent;border-radius:50%;margin-right:8px;animation:ui-spin .8s linear infinite}
 
+.t.unverified .ic{background:color-mix(in srgb,#d97706 13%,var(--sf));color:var(--accent-ink)}
+
+/* Second-pass mobile layout: compact controls, accessible states, quiet depth. */
+:root{--surface-edge:color-mix(in srgb,var(--ln) 82%,var(--a));--ring:color-mix(in srgb,var(--a) 18%,transparent)}
+.heading .eyebrow{letter-spacing:.11em}.hd{margin-bottom:14px}.lead{max-width:none}.ib{background:color-mix(in srgb,var(--sf) 93%,var(--a))}
+.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.tool-row input{flex:1;min-width:120px}.tool-row .mini{background:var(--sf)}
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 5px;margin-bottom:12px}.chip-row::-webkit-scrollbar{display:none}.filter-chip{flex:none;min-height:40px;padding:8px 13px;border:1px solid var(--ln);border-radius:13px;font:650 13px/1.2 inherit;font-family:inherit;font-weight:650;font-size:13px;color:var(--mu);background:var(--sf);cursor:pointer}.filter-chip[aria-pressed=true]{color:var(--accent-ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--sf))}.filter-chip:active{transform:scale(.97)}
+.micro{font-size:12px;color:var(--mu);line-height:1.45}.subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}.subhead h3{margin:0}.subhead .micro{white-space:nowrap}.progress-track{height:7px;overflow:hidden;border-radius:20px;background:var(--s2);margin:7px 0}.progress-track>i{display:block;width:0;height:100%;border-radius:inherit;background:var(--a);transition:width .38s var(--ease)}
+@media(prefers-reduced-motion:reduce){.progress-track>i{transition:none!important}}
+
+.join-status{display:flex;justify-content:center;align-items:center;gap:6px;color:var(--accent-ink);font-size:12px;font-weight:700;margin:4px 0 10px}.join-status::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--a)}.loading-view .join-status{display:none}.prize{position:relative;overflow:hidden;background:radial-gradient(ellipse at 92% 8%,color-mix(in srgb,var(--a) 13%,transparent),transparent 65%),var(--sf)}.prize h2{position:relative}.ticket.show{height:auto;min-height:88px;margin:0 0 13px;padding:11px;border:1px dashed var(--a);border-radius:17px;background:color-mix(in srgb,var(--a) 7%,var(--sf))}.ticket.show small{font-size:12px}.ticket b{font-size:28px}.participant-progress{max-width:330px;margin:8px auto 0}.participant-progress .micro{text-align:center}.fastm .participant-progress,.loading-view .participant-progress{display:none}.tasks .task-summary{font-size:12px;color:var(--mu);padding:0 16px 10px}.t.unverified a{background:color-mix(in srgb,var(--a) 10%,var(--sf));color:var(--accent-ink)}.res{background:var(--sf);border:1px solid var(--ln);border-radius:26px;box-shadow:var(--shadow);padding:23px 15px}.res.winner{background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--a) 12%,transparent),transparent 70%),var(--sf)}.wr:first-child .wn{color:var(--accent-ink)}.wh{display:flex;align-items:center;gap:8px}.wh::after{content:'';height:1px;background:var(--ln);flex:1}.res .micro{margin-top:8px}
+
 </style>
 </head>
 <body class="loading-view">
@@ -190,14 +202,14 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
       <input type="file" id="wpf" accept="image/*" class="hid">
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
-  <p class="fk">⚡ ФАСТ-КЛИК</p>
+  <p class="join-status" id="join-status">Розыгрыш открыт</p><p class="fk">⚡ ФАСТ-КЛИК</p>
   <section class="prize"><small>Приз</small><h2 id="prize" aria-live="polite">Загружаем приз…</h2></section>
   <div class="fastbox" id="fastbox"><button class="fb" id="fb" disabled><span><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><b id="fbt">КЛИК</b></span></button><p class="fh" id="fbs">Кто первый нажмёт, тот и победил</p></div>
   <div class="stage"><div><div class="rig"><div class="cube" id="cube"></div></div><div class="shadow"></div></div></div>
   <div class="ticket" id="ticket"><small>Ваш номер участника</small><b id="tn"></b></div>
   <div class="cd" id="cd"></div>
   <p class="cnt">Участников: <b id="pc">0</b><span id="tg"></span></p>
-  <section class="tasks"><h3>Условия участия</h3><div id="list"></div><button class="chk-btn" id="chk">Проверить подписки</button></section>
+  <div class="participant-progress hid" id="progress"><div class="progress-track"><i id="progress-fill"></i></div><p class="micro" id="progress-label"></p></div><section class="tasks"><h3>Условия участия</h3><p class="task-summary" id="task-summary"></p><div id="list"></div><button class="chk-btn" id="chk">Проверить подписки</button></section>
 </main>
 <div class="bar"><button class="btn" id="go" disabled aria-busy="true">Загружаем…</button></div>
 
@@ -274,16 +286,18 @@ const DEMO={title:'Розыгрыш',prize:'Ваш приз',ends_at:new Date(Da
 const ICON='<svg viewBox="0 0 24 24"><path d="M21 4 3 11l6 2m12-9-4 16-6-7m10-9L9 13m0 0v6l3-3"/></svg>';
 const OK='<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',NO='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const subs={};
+const subs=Object.create(null);
+const canJoin=c=>subs[c.id]===true||subs[c.id]==='unverified';
 function renderList(){
   document.querySelector('.tasks').style.display=state.channels.length?'':'none';
-  $('list').innerHTML=state.channels.map(c=>{const s=subs[c.id];const cls=s===true?'ok':s===false?'no':s==='wait'?'chk':'';
-    return `<div class="t ${cls}"><div class="ic">${s===true?OK:s===false?NO:ICON}</div><p>${esc(c.title)}<small>${s===true?'Подписка подтверждена':s===false?'Подписки нет':s==='unk'?'Не удалось проверить, попробуйте ещё раз':'Нужна подписка'}</small></p>${c.url?`<a href="${esc(c.url)}" data-u="${esc(c.url)}">Открыть</a>`:''}</div>`}).join('');
+  $('list').innerHTML=state.channels.map(c=>{const s=subs[c.id];const cls=s===true?'ok':s===false?'no':s==='wait'?'chk':s==='unverified'?'unverified':'';
+    return `<div class="t ${cls}"><div class="ic">${s===true?OK:s===false?NO:ICON}</div><p>${esc(c.title)}<small>${s===true?'Подписка подтверждена':s===false?'Подписки нет':s==='unverified'?'Подпишитесь вручную · без автопроверки':s==='unk'?'Не удалось проверить, попробуйте ещё раз':'Нужна подписка'}</small></p>${c.url?`<a href="${esc(c.url)}" data-u="${esc(c.url)}">Открыть</a>`:''}</div>`}).join('');
   $('list').querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();buzz();const u=a.dataset.u;tg&&tg.openTelegramLink?tg.openTelegramLink(u):window.open(u,'_blank')});
+  const count=state.channels.filter(c=>subs[c.id]===true).length,manual=state.channels.filter(c=>subs[c.id]==='unverified').length;$('task-summary').textContent='Проверено '+count+' из '+state.channels.length+(manual?' · '+manual+' без автопроверки':'');
   updateBtn();
 }
 function updateBtn(){
-  const all=state.channels.every(c=>subs[c.id]===true),b=$('go');
+  const all=state.channels.every(canJoin),b=$('go');const st=$('join-status');if(st)st.textContent=state.joined?'Вы уже участвуете':state.closed?'Приём участников на паузе':state.banned?'Участие недоступно':'Розыгрыш открыт';
   if(state.type==='fast_click'&&!RES){
     const fb=$('fb');if(!fb)return;
     let t='КЛИК',s='Кто первый нажмёт, тот и победил',rdy=false;
@@ -300,32 +314,34 @@ function updateBtn(){
   else if(state.banned){b.disabled=true;b.textContent='Участие недоступно'}
   else if(state.closed){b.disabled=true;b.textContent='Приём участников закрыт'}
   else if(busy){}
-  else{b.disabled=!all;b.textContent=all?'Участвовать':'Подпишитесь на каналы'}
+  else{b.disabled=!all;b.textContent=all?'Участвовать':state.channels.some(c=>subs[c.id]==='unk')?'Проверьте подписки ещё раз':'Подпишитесь на каналы'}
 }
 async function check(silent){
   if(!state.channels.length)return updateBtn();
   const cb=$('chk');if(!cb||cb.disabled)return;cb.disabled=true;cb.classList.add('loading');cb.textContent='Проверяем…';
   state.channels.forEach(c=>{if(subs[c.id]!==true)subs[c.id]='wait'});renderList();
   let res;
-  try{res=demo?Object.fromEntries(state.channels.map(c=>[c.id,true])):(await api('/api/check',{})).subscribed}catch(e){res={}}
+  try{res=demo?Object.fromEntries(state.channels.map(c=>[c.id,true])):((await api('/api/check',{})).subscribed||{})}catch(e){res={}}
   await new Promise(r=>setTimeout(r,400));
-  if(RES||!$('chk'))return;state.channels.forEach(c=>subs[c.id]=res[c.id]===true?true:res[c.id]===false?false:'unk');renderList();cb.disabled=false;cb.classList.remove('loading');cb.textContent='Проверить подписки';
-  if(!silent)ok(state.channels.every(c=>subs[c.id]===true)?'success':'error');
+  if(RES||!$('chk'))return;state.channels.forEach(c=>subs[c.id]=res[c.id]===true?true:res[c.id]===false?false:res[c.id]==='unverified'?'unverified':'unk');renderList();cb.disabled=false;cb.classList.remove('loading');cb.textContent='Проверить подписки';
+  if(!silent)ok(state.channels.every(canJoin)?'success':'error');
 }
 $('chk').onclick=()=>check();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;refreshCount();if(state&&!RES&&!state.joined&&!busy)check(true)});
 
+let countdownTimer=null,refreshTimer=null,refreshing=false;
 function tick(){
-  if(!state.ends_at){if(state.end_type!=='manual')$('cd').style.display='none';return}
+  if(RES||!$('cd'))return;
+  if(!state.ends_at){if(state.end_type==='participants'){$('cd').innerHTML='';$('cd').style.display='none'}else if(state.end_type!=='manual')$('cd').style.display='none';return}
   let d=Math.max(0,new Date(state.ends_at)-(Date.now()+OFF))/1000;
   if(d<=0){$('cd').innerHTML='<p class="cnt" style="margin:0">Время вышло, подводим итоги</p>';return}
   $('cd').innerHTML=[['дн',86400],['час',3600],['мин',60],['сек',1]].map(([l,s])=>{const n=Math.floor(d/s);d-=n*s;return `<div><b>${String(n).padStart(2,'0')}</b><span>${l}</span></div>`}).join('');
 }
 let shownN=0;
-function setPc(n){const el=$('pc');if(!el)return;if(matchMedia('(prefers-reduced-motion:reduce)').matches){shownN=n;el.textContent=n.toLocaleString('ru');return}const from=shownN,t0=performance.now();shownN=n;(function f(t){const k=Math.min(1,(t-t0)/600);el.textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3))).toLocaleString('ru');if(k<1)requestAnimationFrame(f)})(t0)}
+function setPc(n){const el=$('pc');if(!el)return;const pr=$('progress');if(pr&&state&&state.target&&['participants','both'].includes(state.end_type)){pr.classList.remove('hid');$('progress-fill').style.width=Math.min(100,n/state.target*100)+'%';$('progress-label').textContent=n>=state.target?'Цель по участникам достигнута':'До цели: '+Math.max(0,state.target-n).toLocaleString('ru');}if(matchMedia('(prefers-reduced-motion:reduce)').matches){shownN=n;el.textContent=n.toLocaleString('ru');return}const from=shownN,t0=performance.now();shownN=n;(function f(t){const k=Math.min(1,(t-t0)/600);el.textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3))).toLocaleString('ru');if(k<1)requestAnimationFrame(f)})(t0)}
 async function refreshCount(){
-  if(demo||busy||!state||RES||state.type==='fast_click')return;
-  try{const s=await api('/api/giveaway');setPc(s.participants||0)}catch(e){}
+  if(demo||busy||!state||RES||refreshing||state.type==='fast_click')return;refreshing=true;
+  try{const s=await api('/api/giveaway');if(busy||RES)return;if(s.status&&s.status!=='active'){RES=true;state=s;renderResults(s);return}state.closed=s.closed;state.banned=s.banned;state.joined=s.joined;state.target=s.target;state.ticket=s.ticket;if(s.joined&&s.ticket)showTicket(s.ticket);setPc(s.participants||0);updateBtn()}catch(e){}finally{refreshing=false}
 }
 function showTicket(n){$('tn').textContent='№ '+String(n).padStart(5,'0');$('ticket').classList.add('show')}
 
@@ -371,6 +387,7 @@ function startPoll(){
 const TROPHY='<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',TICKET='<svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8zM14 6v12"/></svg>',CLOCK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',BOLT='<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>';
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<24;i++){const e=document.createElement('i');e.className='cf';const a=Math.random()*6.28,r=80+Math.random()*180;e.style.cssText=`background:${i%3?'var(--a)':'var(--tx)'};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+140}px;--r:${Math.random()*720}deg`;document.body.appendChild(e);setTimeout(()=>e.remove(),1900)}}
 function renderResults(s){
+  clearInterval(countdownTimer);clearInterval(refreshTimer);clearInterval(poll);
   document.body.classList.remove('fastm');
   const app=$('app'),hd=document.querySelector('.hd');app.innerHTML='';app.appendChild(hd);$('brand').textContent=s.title||'Розыгрыш';
   const fast=s.type==='fast_click',w=s.winners||[],wn=w[0]?w[0].name:'';
@@ -382,7 +399,7 @@ function renderResults(s){
     lose:['В этот раз не повезло','Спасибо за участие. Удачи в следующих розыгрышах.'],
     none:['Розыгрыш завершён','Вы не участвовали в этом розыгрыше.'],
     wait:['Итоги подводятся','Результаты скоро появятся в канале.']}[kind];
-  let h=`<section class="res"><div class="bdg ${won?'win':''}">${ico}</div><h2>${T[0]}</h2><p>${T[1]}</p></section>`;
+  let h=`<section class="res ${won?'winner':''}"><div class="bdg ${won?'win':''}">${ico}</div><h2>${T[0]}</h2><p>${T[1]}</p></section>`;
   h+=`<section class="prize"><small>Приз</small><h2>${esc(s.prize||'')}</h2></section>`;
   if(!fast&&s.joined&&s.ticket)h+=`<p class="cnt">Ваш номер: <b>№ ${String(s.ticket).padStart(5,'0')}</b></p>`;
   if(ready&&w.length)h+=`<div class="wh">${w.length>1?'Победители':'Победитель'}</div><div class="wl">`+w.map((x,i)=>`<div class="wr rise${x.me?' me':''}" style="--d:${i+4}"><span class="wn">${x.place}</span><span class="av">${esc((x.name.replace('@','')[0]||'?').toUpperCase())}</span><b>${esc(x.name)}</b>${x.me?'<i>это вы</i>':''}</div>`).join('')+'</div>';
@@ -409,9 +426,9 @@ function renderResults(s){
     return;
   }
   $('prize').textContent=state.prize||'Приз';$('brand').textContent=state.title||'Розыгрыш';setPc(state.participants||0);
-  OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;if(state.end_type==='manual')$('cd').innerHTML='<p class="cnt" style="margin:0">Итоги подведёт организатор</p>';tick();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refreshCount()},10000);
-  if(state.joined){showTicket(state.ticket);state.channels.forEach(c=>subs[c.id]=true);roll(3)}
-  renderList();if(!state.joined)check(true);
+  OFF=state.now?new Date(state.now)-Date.now():0;if(state.target&&['participants','both'].includes(state.end_type))$('tg').textContent=' из '+state.target;if(state.end_type==='manual')$('cd').innerHTML='<p class="cnt" style="margin:0">Итоги подведёт организатор</p>';tick();countdownTimer=setInterval(tick,1000);refreshTimer=setInterval(()=>{if(!document.hidden)refreshCount()},10000);
+  if(state.joined){showTicket(state.ticket);roll(3)}
+  renderList();check(true);
 })();
 [...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
 </script>

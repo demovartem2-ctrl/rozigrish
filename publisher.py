@@ -8,6 +8,7 @@ import pytz
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 import db
+import channel_conditions
 
 logger = logging.getLogger(__name__)
 MSK = pytz.timezone("Europe/Moscow")
@@ -39,7 +40,12 @@ def btn_text(g_type: str) -> str:
 def build_text(p: dict) -> str:
     # всё, что ввёл пользователь, экранируем: иначе символы < > & ломают HTML-разметку и пост не уходит
     e = lambda v: html.escape(str(v if v is not None else ""))
-    req = f"\n📌 <b>Условия:</b> подписка на {e(', '.join(map(str, p['req_channels'])))}" if p["req_channels"] else ""
+    links = []
+    for ch in p["req_channels"]:
+        url = channel_conditions.url(ch)
+        links.append(f'<a href="{html.escape(url, quote=True)}">{e(ch)}</a>' if url else e(ch))
+    req = ("\n📌 <b>Условия:</b> подписка на " + ", ".join(links)
+           + "\n<i>Подписки проверяются там, где это доступно боту.</i>") if links else ""
     mode = "⚡ <b>Первый нажавший забирает приз!</b>" if p["g_type"] == "fast_click" else f"👑 <b>Победителей:</b> {int(p['winners'])}"
     head = "⚡ <b>ФАСТ-КЛИК</b>" if p["g_type"] == "fast_click" else "🔥 <b>РОЗЫГРЫШ</b>"
     foot = "👇 Жми кнопку! Кто нажмёт первым, тот и победил" if p["g_type"] == "fast_click" else "👇 Жми кнопку ниже, чтобы участвовать!"

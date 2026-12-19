@@ -18,6 +18,7 @@ import db
 import scheduler
 import join_api
 import publisher
+import channel_conditions
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
@@ -109,15 +110,11 @@ async def handle_create_giveaway(request):
         req_channels = [] if not req_channels_raw else [c.strip() for c in req_channels_raw.split(",") if c.strip()]
         if len(req_channels) > 10:
             return err("Слишком много обязательных подписок (максимум 10)")
-        # бот должен быть админом в каналах-условиях, иначе подписку не проверить
-        for rc in req_channels:
-            try:
-                rchat = await bot.get_chat(int(rc) if rc.lstrip("-").isdigit() else rc)
-                rmem = await bot.get_chat_member(chat_id=rchat.id, user_id=bot.id)
-                if rmem.status not in ["administrator", "creator"]:
-                    return err(f"Бот не админ в {rc}: без этого не проверить подписку")
-            except Exception:
-                return err(f"Не могу найти канал {rc}")
+        # Для каналов-условий админка бота не нужна. Проверяем формат, не доступ.
+        try:
+            req_channels = list(dict.fromkeys(channel_conditions.normalize(c) for c in req_channels))
+        except ValueError as exc:
+            return err(str(exc))
 
         # --- время публикации и итогов (по Москве); итоги всегда позже публикации ---
         now = datetime.now(pytz.utc)
@@ -267,17 +264,9 @@ async def join_giveaway(callback: CallbackQuery):
 
 
 async def check_subscription(user_id: int, channels: list):
-    if not channels:
-        return True, []
-    not_sub = []
-    for ch in channels:
-        try:
-            member = await bot.get_chat_member(chat_id=ch, user_id=user_id)
-            if member.status in ["left", "kicked"]:
-                not_sub.append(ch)
-        except Exception:
-            not_sub.append(ch)
-    return len(not_sub) == 0, not_sub
+    res = await channel_conditions.check_all(bot, user_id, channels)
+    not_sub = [ch for ch, status in res.items() if status is False or status is None]
+    return not not_sub, not_sub
 
 
 def main_menu(user_id: int) -> InlineKeyboardMarkup:

@@ -143,6 +143,17 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 #tabs{margin-bottom:20px!important}#tabs button{font-size:12px}#dt .sc:first-child{grid-column:1/-1;background:color-mix(in srgb,var(--a) 8%,var(--sf))}#dt .sc:first-child b{color:var(--accent-ink);font-size:36px}#p-ban .mt{margin-top:12px;text-align:left}.ur{cursor:default}#bn{margin-top:8px}
 
+
+/* Second-pass mobile layout: compact controls, accessible states, quiet depth. */
+:root{--surface-edge:color-mix(in srgb,var(--ln) 82%,var(--a));--ring:color-mix(in srgb,var(--a) 18%,transparent)}
+.heading .eyebrow{letter-spacing:.11em}.hd{margin-bottom:14px}.lead{max-width:none}.ib{background:color-mix(in srgb,var(--sf) 93%,var(--a))}
+.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.tool-row input{flex:1;min-width:120px}.tool-row .mini{background:var(--sf)}
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 5px;margin-bottom:12px}.chip-row::-webkit-scrollbar{display:none}.filter-chip{flex:none;min-height:40px;padding:8px 13px;border:1px solid var(--ln);border-radius:13px;font:650 13px/1.2 inherit;font-family:inherit;font-weight:650;font-size:13px;color:var(--mu);background:var(--sf);cursor:pointer}.filter-chip[aria-pressed=true]{color:var(--accent-ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--sf))}.filter-chip:active{transform:scale(.97)}
+.micro{font-size:12px;color:var(--mu);line-height:1.45}.subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}.subhead h3{margin:0}.subhead .micro{white-space:nowrap}.progress-track{height:7px;overflow:hidden;border-radius:20px;background:var(--s2);margin:7px 0}.progress-track>i{display:block;width:0;height:100%;border-radius:inherit;background:var(--a);transition:width .38s var(--ease)}
+@media(prefers-reduced-motion:reduce){.progress-track>i{transition:none!important}}
+
+.admin-top{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:11px 12px;border:1px solid var(--ln);border-radius:15px;background:var(--sf)}.admin-top .dot{width:9px;height:9px;background:var(--a);border-radius:50%;flex:none}.admin-top span{flex:1;font-size:12px;font-weight:650;color:var(--mu)}.admin-top .mini{min-height:38px}.admin-search{margin:12px 0}.ur[hidden]{display:none!important}.admin-top .mini{flex:none}#dt .sc:first-child b{font-size:clamp(28px,9vw,40px)}
+
 </style>
 </head>
 <body>
@@ -158,9 +169,9 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
   <p class="lead">Пожертвования, организаторы и блокировки. Доступно только администратору.</p>
-  <div class="seg" id="tabs" style="margin-bottom:18px"><i class="th"></i><button data-v="don">Пожертвования</button><button data-v="org">Организаторы</button><button data-v="ban">Блокировки</button></div>
+  <div class="admin-top"><i class="dot"></i><span>Управление проектом</span><button class="mini" id="admin-refresh">↻ Обновить</button></div><div class="seg" id="tabs" style="margin-bottom:18px"><i class="th"></i><button data-v="don">Пожертвования</button><button data-v="org">Организаторы</button><button data-v="ban">Блокировки</button></div>
   <div id="p-don"><div class="sg" id="dt"></div><h3 class="sh">Последние пожертвования</h3><div class="lst" id="dl"></div></div>
-  <div id="p-org" class="hid"><div class="sg" id="tot"></div><h3 class="sh">Организаторы по числу розыгрышей</h3><div class="lst" id="org"></div></div>
+  <div id="p-org" class="hid"><div class="sg" id="tot"></div><h3 class="sh">Организаторы по числу розыгрышей</h3><input class="admin-search" id="org-search" type="search" placeholder="Найти организатора" aria-label="Поиск организаторов"><div class="lst" id="org"></div></div>
   <div id="p-ban" class="hid">
     <div class="fld"><label for="bid">ID или @username</label><input id="bid" placeholder="Любой ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn" id="bn">Запретить участвовать</button>
@@ -226,15 +237,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('pop').classList.
 let tt;function toast(m,err){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);if(err&&H)try{H.notificationOccurred('error')}catch(e){}}
 async function api(p,body){const r=await fetch(p+'?'+AU,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:body?JSON.stringify(body):undefined});if(r.status===401||r.status===403)throw new Error('forbidden');if(!r.ok)throw new Error(r.status);return r.json()}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const loaded={don:1};
-seg($('tabs'),0,v=>{['don','org','ban'].forEach(k=>$('p-'+k).classList.toggle('hid',k!==v));const pane=$('p-'+v);pane.classList.remove('pane-enter');void pane.offsetWidth;pane.classList.add('pane-enter');if(!loaded[v]){loaded[v]=1;v==='org'?loadOrg():loadBans()}});
+const loaded={don:1};let adminTab='don';$('admin-refresh').onclick=()=>{buzz();if(adminTab==='don')loadDon();else if(adminTab==='org')loadOrg();else loadBans()};function filterOrg(){const q=$('org-search').value.trim().toLowerCase();$('org').querySelectorAll('.ur').forEach(e=>e.hidden=!!q&&!e.textContent.toLowerCase().includes(q))}$('org-search').oninput=filterOrg;
+seg($('tabs'),0,v=>{adminTab=v;['don','org','ban'].forEach(k=>$('p-'+k).classList.toggle('hid',k!==v));const pane=$('p-'+v);pane.classList.remove('pane-enter');void pane.offsetWidth;pane.classList.add('pane-enter');if(!loaded[v]){loaded[v]=1;v==='org'?loadOrg():v==='ban'?loadBans():loadDon()}});
 const plr=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c};
 async function loadOrg(){
   $('org').innerHTML='<p class="mt loading" role="status">Загружаем…</p>';
   try{const j=await api('/api/admin/stats'),t=j.totals;
     $('tot').innerHTML=[[t.giveaways,'всего розыгрышей'],[t.active,'идёт сейчас'],[t.participants,'участий всего'],[t.scheduled,'запланировано']].map(([n,l])=>`<div class="sc"><b>${n}</b><span>${l}</span></div>`).join('');
-    $('org').innerHTML=j.creators.length?j.creators.map(c=>`<div class="ur"><span><b>${esc(c.name||c.id)}</b><em>ID ${c.id}${c.active?' · сейчас идёт: '+c.active:''}</em></span><i class="on">${c.count} ${plr(c.count,'розыгрыш','розыгрыша','розыгрышей')}</i></div>`).join(''):'<p class="mt">Пока нет розыгрышей</p>';
-  }catch(e){$('org').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить')+'</p>'}
+    $('org').innerHTML=j.creators.length?j.creators.map(c=>`<div class="ur"><span><b>${esc(c.name||c.id)}</b><em>ID ${c.id}${c.active?' · сейчас идёт: '+c.active:''}</em></span><i class="on">${c.count} ${plr(c.count,'розыгрыш','розыгрыша','розыгрышей')}</i></div>`).join(''):'<p class="mt">Пока нет розыгрышей</p>';filterOrg();
+  }catch(e){$('org').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Доступ только для администратора':'Не удалось загрузить')+'</p>';loaded.org=0}
 }
 async function loadBans(){
   $('bls').innerHTML='<p class="mt loading" role="status">Загружаем…</p>';
@@ -247,7 +258,7 @@ async function doBan(u,ban){
   try{const j=await api('/api/admin/ban',{user_id:u,ban});if(!j.ok)throw new Error(j.message||'Ошибка');toast(ban?'Участие запрещено':'Блокировка снята');loadBans()}
   catch(e){toast(e.message==='forbidden'?'Доступ только для администратора':(e.message||'Не удалось'),1)}
 }
-$('bn').onclick=()=>{const v=$('bid').value.trim();if(!v){toast('Введите ID или @username',1);return}doBan(v,true);$('bid').value=''};
+$('bn').onclick=async()=>{const v=$('bid').value.trim();if(!v){toast('Введите ID или @username',1);return}if(!confirm('Запретить '+v+' участие во всех розыгрышах?'))return;const b=$('bn');b.disabled=true;try{await doBan(v,true);$('bid').value=''}finally{b.disabled=false}};
 const fmtD=iso=>iso?new Date(iso).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 async function loadDon(){
   $('dl').innerHTML='<p class="mt loading" role="status">Загружаем…</p>';

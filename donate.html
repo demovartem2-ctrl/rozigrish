@@ -128,6 +128,17 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 .donation-hero{position:relative;overflow:hidden;padding:22px 18px 18px;margin:0 0 20px;border:1px solid var(--ln);border-radius:24px;background:radial-gradient(ellipse at 87% 0%,color-mix(in srgb,var(--a) 14%,transparent),transparent 65%),var(--sf);box-shadow:var(--shadow)}.donation-hero .lead{margin:0;max-width:100%}.donation-hero h2{font-size:21px;letter-spacing:-.03em;margin:0 0 8px}.star-mark{width:48px;height:48px;display:grid;place-items:center;background:color-mix(in srgb,#eab308 17%,var(--sf));border-radius:16px;margin-bottom:12px;color:#b97706}.star-mark svg{width:25px;height:25px;fill:currentColor}.am{min-height:64px;font-size:19px;position:relative;transition:transform .2s var(--ease),background .2s,border-color .2s}.am.on{background:color-mix(in srgb,var(--a) 8%,var(--sf));border-color:var(--a);box-shadow:0 0 0 1px var(--a);transform:none;color:var(--accent-ink)}.am:active{transform:scale(.96)}.note{padding:12px;border:1px solid var(--ln);border-radius:15px;background:var(--sf);line-height:1.5}.amt-title{font-size:13px;font-weight:750;margin:0 0 9px}.ams{gap:9px;margin-bottom:21px}
 
+
+/* Second-pass mobile layout: compact controls, accessible states, quiet depth. */
+:root{--surface-edge:color-mix(in srgb,var(--ln) 82%,var(--a));--ring:color-mix(in srgb,var(--a) 18%,transparent)}
+.heading .eyebrow{letter-spacing:.11em}.hd{margin-bottom:14px}.lead{max-width:none}.ib{background:color-mix(in srgb,var(--sf) 93%,var(--a))}
+.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.tool-row input{flex:1;min-width:120px}.tool-row .mini{background:var(--sf)}
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 5px;margin-bottom:12px}.chip-row::-webkit-scrollbar{display:none}.filter-chip{flex:none;min-height:40px;padding:8px 13px;border:1px solid var(--ln);border-radius:13px;font:650 13px/1.2 inherit;font-family:inherit;font-weight:650;font-size:13px;color:var(--mu);background:var(--sf);cursor:pointer}.filter-chip[aria-pressed=true]{color:var(--accent-ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--sf))}.filter-chip:active{transform:scale(.97)}
+.micro{font-size:12px;color:var(--mu);line-height:1.45}.subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}.subhead h3{margin:0}.subhead .micro{white-space:nowrap}.progress-track{height:7px;overflow:hidden;border-radius:20px;background:var(--s2);margin:7px 0}.progress-track>i{display:block;width:0;height:100%;border-radius:inherit;background:var(--a);transition:width .38s var(--ease)}
+@media(prefers-reduced-motion:reduce){.progress-track>i{transition:none!important}}
+
+.donation-hero .star-mark{width:56px;height:56px;box-shadow:0 8px 20px -10px #d9770670}.donation-hero h2{font-size:24px}.donation-hero{padding:22px 18px}.am{display:flex;justify-content:center;align-items:center;gap:5px;flex-direction:column;padding:10px 4px;line-height:1.1}.am small{font-size:10px;font-weight:500;color:var(--mu)}.amount-summary{border:1px solid var(--ln);background:var(--sf);border-radius:18px;padding:13px 15px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.amount-summary strong{font-size:23px;letter-spacing:-.03em;color:var(--accent-ink)}.amount-summary span{font-size:13px;color:var(--mu)}.am:disabled{opacity:.6}.note{font-size:12px}.bar .micro{text-align:center;margin-bottom:6px}
+
 </style>
 </head>
 <body>
@@ -146,7 +157,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
   <p class="amt-title">Выберите сумму</p>
   <div class="ams" id="amts"></div>
   <div class="fld"><label for="am">Своя сумма</label><input id="am" type="number" inputmode="numeric" min="1" max="10000" placeholder="От 1 до 10000 ⭐"></div>
-  <p class="note">Оплата проходит через Telegram, бот не видит ваши платёжные данные.</p>
+  <div class="amount-summary"><span>К отправке</span><strong id="amount-summary">100 ⭐</strong></div><p class="note">Оплата проходит через Telegram, бот не видит ваши платёжные данные.</p>
 </main>
 <div class="bar"><button class="btn" id="pay">Оплатить</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -206,13 +217,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('pop').classList.
 let tt;function toast(m,err){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200);if(err&&H)try{H.notificationOccurred('error')}catch(e){}}
 async function api(p,body){const r=await fetch(p+'?'+AU,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''},body:JSON.stringify(body)});if(!r.ok)throw new Error(r.status);return r.json()}
 const AM=[50,100,250,500,1000,2500],btn=$('pay');let amt=100;
-$('amts').innerHTML=AM.map(a=>`<button class="am" data-a="${a}">${a} ⭐</button>`).join('');
+$('amts').innerHTML=AM.map(a=>`<button class="am" data-a="${a}">${a} ⭐<small>${a===100?'выбрано по умолчанию':'Telegram Stars'}</small></button>`).join('');
 const mark=()=>document.querySelectorAll('.am').forEach(b=>{const on=+b.dataset.a===amt;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
-const label=()=>{if(!btn.dataset.done&&!btn.disabled)btn.textContent='Отправить '+amt+' ⭐'};
+let paying=false;const label=()=>{$('amount-summary').textContent=amt?amt.toLocaleString('ru')+' ⭐':'—';if(!btn.dataset.done&&!paying){btn.disabled=!amt;btn.textContent=amt?'Отправить '+amt+' ⭐':'Укажите сумму'}};
 document.querySelectorAll('.am').forEach(b=>b.onclick=()=>{amt=+b.dataset.a;$('am').value='';mark();label();buzz()});
-$('am').oninput=()=>{const v=parseInt($('am').value,10);if(v>=1){amt=Math.min(v,10000);mark();label()}};
+$('am').oninput=()=>{const v=Number($('am').value);amt=Number.isInteger(v)&&v>=1&&v<=10000?v:0;mark();label()};
 mark();label();
-function reset(){btn.disabled=false;label()}
+function reset(){paying=false;$('am').disabled=false;document.querySelectorAll('.am').forEach(b=>b.disabled=false);btn.disabled=false;label()}
 async function viaChat(){
   btn.disabled=true;btn.textContent='Отправляем счёт в чат…';
   let j;try{j=await api('/api/donate/chat',{amount:amt})}catch(e){j={ok:false}}
@@ -223,7 +234,7 @@ async function viaChat(){
 btn.onclick=async()=>{
   if(btn.dataset.done)return tg?tg.close():location.reload();
   if(!(amt>=1&&amt<=10000))return toast('Сумма от 1 до 10000 ⭐',1);
-  btn.disabled=true;btn.textContent='Открываем оплату…';buzz('medium');
+  paying=true;$('am').disabled=true;document.querySelectorAll('.am').forEach(b=>b.disabled=true);btn.disabled=true;btn.textContent='Открываем оплату…';buzz('medium');
   if(!tg||!tg.openInvoice)return viaChat();
   let j;try{j=await api('/api/donate/invoice',{amount:amt})}catch(e){j={ok:false}}
   if(!j.ok)return viaChat();

@@ -139,6 +139,17 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 #v-list .sc:first-child{background:color-mix(in srgb,var(--a) 7%,var(--sf))}#v-list .sc:first-child b{color:var(--accent-ink)}.ur{position:relative;text-align:left}.ur i{margin-left:auto}.ur:active{transform:scale(.985)}#dc{padding:19px}#dc>b{font-size:23px;letter-spacing:-.03em}.acts{gap:8px}.acts .mini{min-height:50px;white-space:normal;overflow-wrap:normal}.row{gap:10px}.mdl{visibility:hidden;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}.mdl.on{visibility:visible}.mdl .box{border-radius:25px;padding:22px;box-shadow:0 20px 70px #0004}.mdl .r2{gap:8px}.mini.danger{border-color:color-mix(in srgb,#dc2626 26%,var(--ln))}.tg input:focus-visible+i{outline:2px solid var(--accent-ink);outline-offset:3px}#pu{color:var(--accent-ink)}
 
+
+/* Second-pass mobile layout: compact controls, accessible states, quiet depth. */
+:root{--surface-edge:color-mix(in srgb,var(--ln) 82%,var(--a));--ring:color-mix(in srgb,var(--a) 18%,transparent)}
+.heading .eyebrow{letter-spacing:.11em}.hd{margin-bottom:14px}.lead{max-width:none}.ib{background:color-mix(in srgb,var(--sf) 93%,var(--a))}
+.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.tool-row input{flex:1;min-width:120px}.tool-row .mini{background:var(--sf)}
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 5px;margin-bottom:12px}.chip-row::-webkit-scrollbar{display:none}.filter-chip{flex:none;min-height:40px;padding:8px 13px;border:1px solid var(--ln);border-radius:13px;font:650 13px/1.2 inherit;font-family:inherit;font-weight:650;font-size:13px;color:var(--mu);background:var(--sf);cursor:pointer}.filter-chip[aria-pressed=true]{color:var(--accent-ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--sf))}.filter-chip:active{transform:scale(.97)}
+.micro{font-size:12px;color:var(--mu);line-height:1.45}.subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}.subhead h3{margin:0}.subhead .micro{white-space:nowrap}.progress-track{height:7px;overflow:hidden;border-radius:20px;background:var(--s2);margin:7px 0}.progress-track>i{display:block;width:0;height:100%;border-radius:inherit;background:var(--a);transition:width .38s var(--ease)}
+@media(prefers-reduced-motion:reduce){.progress-track>i{transition:none!important}}
+
+#v-list .sg{margin-bottom:15px}.list-tools{padding:12px 0 2px}.list-tools input{max-width:100%}.list-tools .tool-row{flex-wrap:nowrap}.list-tools .tool-row input{min-width:0}.ur .status-badge{align-self:center}.ur>span{display:flex;flex-direction:column;gap:2px}.ur b{font-size:15px}.ur .mini-info{font-size:12px;color:var(--mu)}.ur i.pause{color:#925000;background:#eab30820}:root[data-t=dark] .ur i.pause{color:#f4c769}.ur i.done-state{color:var(--mu)}.list-tools .chip-row{margin-bottom:4px}#part-search{margin-bottom:10px}#dc{background:radial-gradient(ellipse at 90% 0%,color-mix(in srgb,var(--a) 10%,transparent),transparent 65%),var(--sf)}.result-count{color:var(--mu);font-size:12px}.ur[hidden],.pr[hidden]{display:none!important}.subhead .sh{margin:0}
+
 </style>
 </head>
 <body>
@@ -157,7 +168,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
   <div id="v-list">
     <div class="sg" id="sg"></div>
     <div id="sch-wrap" class="hid"><h3 class="sh">Запланированные</h3><div class="lst" id="sch"></div></div>
-    <h3 class="sh">Розыгрыши</h3><div class="lst" id="gl"><p class="mt loading" role="status">Загружаем…</p></div>
+    <div class="list-tools"><div class="tool-row"><input id="search-g" type="search" placeholder="Поиск по призу или каналу" aria-label="Поиск розыгрышей"><button class="mini" id="refresh-g" aria-label="Обновить список">↻</button></div><div class="chip-row" id="filters" aria-label="Фильтры"><button class="filter-chip" data-filter="all" aria-pressed="true">Все</button><button class="filter-chip" data-filter="active" aria-pressed="false">Идут</button><button class="filter-chip" data-filter="paused" aria-pressed="false">Пауза</button><button class="filter-chip" data-filter="finished" aria-pressed="false">Завершены</button></div></div><div class="subhead"><h3 class="sh">Розыгрыши</h3><span class="result-count" id="result-count"></span></div><div class="lst" id="gl"><p class="mt loading" role="status">Загружаем…</p></div>
   </div>
   <div id="v-det" class="hid">
     <button class="mini" id="bk" style="margin-bottom:12px">← Назад</button>
@@ -167,7 +178,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
     <div id="banbox"><h3 class="sh">Запретить участвовать</h3>
     <div class="add2"><input id="bid" placeholder="ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mini" id="bgo">Запретить</button></div>
     <p class="mt" style="text-align:left;padding:8px 2px">Только для этого розыгрыша. Во всех остальных человек сможет участвовать.</p></div>
-    <h3 class="sh" id="ph">Участники</h3><div class="lst" id="pl"></div>
+    <h3 class="sh" id="ph">Участники</h3><input id="part-search" type="search" aria-label="Поиск участников" placeholder="Имя или ID участника"><div class="lst" id="pl"></div>
     <div id="bw" class="hid"><h3 class="sh">Исключённые</h3><div class="lst" id="bl"></div></div>
   </div>
 </main>
@@ -235,9 +246,13 @@ function ask(q,ok,danger){return new Promise(res=>{const m=$('mdl');$('mq').text
   const done=v=>{m.classList.remove('on');$('mo').onclick=$('mn').onclick=m.onclick=null;res(v)};
   $('mo').onclick=()=>done(true);$('mn').onclick=()=>done(false);m.onclick=e=>{if(e.target===m)done(false)}})}
 function openTg(u){try{if(tg&&tg.openTelegramLink)return tg.openTelegramLink(u)}catch(e){}window.open(u,'_blank')}
-let items={},cur=null;
+let items={},cur=null,filter='all',loadedList=[],loadingList=false;
+function renderGiveaways(){const q=$('search-g').value.trim().toLowerCase();const found=loadedList.filter(g=>{const state=g.status!=='active'?'finished':g.closed?'paused':'active';return (filter==='all'||filter===state)&&(!q||[g.prize,g.title,g.id].some(x=>String(x||'').toLowerCase().includes(q)))});$('result-count').textContent=found.length+' из '+loadedList.length;$('gl').innerHTML=found.length?found.map(g=>{const st=g.status!=='active'?['Завершён','done-state']:g.closed?['Пауза','pause']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'?(g.type==='fast_click'?' · ⚡ фаст-клик':g.ends_at?' · итоги '+fmt(g.ends_at):g.end_type==='manual'?' · без срока':''):''}</em></span><i class="status-badge ${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">'+(loadedList.length?'Ничего не найдено по этому фильтру':'Вы ещё не создавали розыгрышей')+'</p>';$('gl').querySelectorAll('.ur').forEach(b=>b.onclick=()=>openG(+b.dataset.id))}
+$('search-g').oninput=()=>{if(!loadingList)renderGiveaways()};$('refresh-g').onclick=()=>loadList();$('filters').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$('filters').querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(!loadingList)renderGiveaways();buzz()});
+function filterParticipants(){const q=$('part-search').value.trim().toLowerCase();$('pl').querySelectorAll('.pr').forEach(e=>e.hidden=!!q&&!e.textContent.toLowerCase().includes(q))}$('part-search').oninput=filterParticipants;
 function show(v){$('v-list').classList.toggle('hid',v!=='list');$('v-det').classList.toggle('hid',v!=='det');const pane=$('v-'+v);pane.classList.remove('pane-enter');void pane.offsetWidth;pane.classList.add('pane-enter');window.scrollTo({top:0,behavior:'instant'})}
 async function loadList(){
+  if(loadingList)return;loadingList=true;$('refresh-g').disabled=true;
   $('gl').innerHTML='<p class="mt loading" role="status">Загружаем…</p>';
   try{const j=await api('/api/my');
     items={};j.items.forEach(g=>items[g.id]=g);
@@ -245,13 +260,12 @@ async function loadList(){
     $('sch-wrap').classList.toggle('hid',!j.scheduled.length);
     $('sch').innerHTML=j.scheduled.map(s=>`<div class="pr"><span><b>${esc(s.prize||'')}</b><em>${esc(s.title||'')} · публикация ${fmt(s.publish_at)}${s.end_at?', итоги '+fmt(s.end_at):''}</em></span><button class="mini" data-s="${s.id}">Отменить</button></div>`).join('');
     $('sch').querySelectorAll('.mini').forEach(b=>b.onclick=()=>cancelS(+b.dataset.s));
-    $('gl').innerHTML=j.items.length?j.items.map(g=>{const st=g.status!=='active'?['Завершён','']:g.closed?['Пауза','']:['Идёт','on'];return `<button class="ur" data-id="${g.id}"><span><b>${esc(g.prize||'Без названия')}</b><em>${esc(g.title)} · ${g.participants} уч.${g.status==='active'?(g.type==='fast_click'?' · ⚡ фаст-клик':g.ends_at?' · итоги '+fmt(g.ends_at):g.end_type==='manual'?' · без срока':''):''}</em></span><i class="${st[1]}">${st[0]}</i></button>`}).join(''):'<p class="mt">Вы ещё не создавали розыгрышей</p>';
-    $('gl').querySelectorAll('.ur').forEach(b=>b.onclick=()=>openG(+b.dataset.id));
-  }catch(e){$('gl').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Откройте приложение из чата с ботом':'Не удалось загрузить')+'<button class="mini" id="retry-list">Повторить</button></p>';$('retry-list').onclick=loadList}
+    loadedList=j.items;renderGiveaways();
+  }catch(e){$('gl').innerHTML='<p class="mt">'+(e.message==='forbidden'?'Откройте приложение из чата с ботом':'Не удалось загрузить')+'<button class="mini" id="retry-list">Повторить</button></p>';$('retry-list').onclick=loadList}finally{loadingList=false;$('refresh-g').disabled=false}
 }
 async function cancelS(id){if(!await ask('Отменить запланированную публикацию?','Отменить',true))return;try{const j=await api('/api/my/cancel',{id});toast(j.ok?'Публикация отменена':'Не удалось отменить',!j.ok);loadList()}catch(e){toast(e.message||'Не удалось отменить',1)}}
 async function openG(id){
-  cur=id;const g=items[id];show('det');
+  cur=id;const g=items[id];$('part-search').value='';show('det');
   $('dc').innerHTML=`<b>${esc(g.prize||'')}</b><p>${esc(g.title)} · ${g.status==='active'?'идёт':'завершён'}</p>`+(g.post_url?'<p><a href="#" id="pu">Открыть пост</a></p>':'');
   if(g.post_url)$('pu').onclick=e=>{e.preventDefault();openTg(g.post_url)};
   $('rowc').classList.toggle('hid',g.status!=='active');
@@ -262,11 +276,11 @@ async function openG(id){
   await loadP();
 }
 async function loadP(){
-  try{const j=await api('/api/my/participants',null,'&g='+cur),act=j.status==='active';
+  try{const requested=cur,j=await api('/api/my/participants',null,'&g='+requested),act=j.status==='active';if(requested!==cur)return;
     $('tgc').checked=!j.closed;
     $('ph').textContent='Участники ('+j.items.length+(j.items.length>=300?'+':'')+')';
     $('pl').innerHTML=j.items.length?j.items.map(p=>`<div class="pr"><span><b>${esc(p.name)}</b><em>ID ${p.user_id} · билет № ${String(p.ticket).padStart(5,'0')}</em></span>${act?`<button class="mini" data-id="${p.user_id}">Исключить</button>`:''}</div>`).join(''):'<p class="mt">Пока никого</p>';
-    $('pl').querySelectorAll('.mini').forEach(b=>b.onclick=()=>ban(b.dataset.id,true));
+    $('pl').querySelectorAll('.mini').forEach(b=>b.onclick=()=>ban(b.dataset.id,true));filterParticipants();
     $('bw').classList.toggle('hid',!j.banned.length);
     $('bl').innerHTML=j.banned.map(u=>`<div class="pr"><span><b>${esc(u.name||u.user_id)}</b><em>ID ${u.user_id}</em></span><button class="mini" data-id="${u.user_id}">Вернуть</button></div>`).join('');
     $('bl').querySelectorAll('.mini').forEach(b=>b.onclick=()=>ban(b.dataset.id,false));

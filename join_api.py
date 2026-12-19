@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 import db
 import publisher
+import channel_conditions
 from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -81,14 +82,7 @@ def auth(request):
 
 
 def ch_url(ch) -> str:
-    ch = str(ch).strip()
-    if ch.startswith("http"):
-        return ch
-    if ch.startswith("t.me/"):
-        return "https://" + ch
-    if ch.lstrip("-").isdigit():
-        return ""
-    return "https://t.me/" + ch.lstrip("@")
+    return channel_conditions.url(ch)
 
 
 def _giveaway(gid):
@@ -128,27 +122,9 @@ async def _ctx(request):
     return user, gw
 
 
-def _cid(ch):
-    ch = str(ch).strip()
-    return int(ch) if re.fullmatch(r"-?\d+", ch) else ch
-
-
 async def _subscribed(bot, uid, channels):
-    """True — подписан, False — не подписан, None — проверить не удалось."""
-    res = {}
-    for ch in channels:
-        val = None
-        for _ in range(2):
-            try:
-                m = await bot.get_chat_member(chat_id=_cid(ch), user_id=uid)
-                val = m.status in ("creator", "administrator", "member") or (
-                    m.status == "restricted" and bool(getattr(m, "is_member", False)))
-                break
-            except Exception as e:
-                logger.warning("getChatMember %s failed: %s", ch, e)
-                await asyncio.sleep(0.4)
-        res[str(ch)] = val
-    return res
+    """True/False — результат проверки, unverified — нет доступа, None — сбой."""
+    return await channel_conditions.check_all(bot, uid, channels)
 
 
 def _add(gid, uid, name):
