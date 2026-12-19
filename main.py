@@ -132,7 +132,7 @@ async def handle_create_giveaway(request):
                 return err("Число участников должно быть от 2")
 
         try:
-            chat = await bot.get_chat(channel)
+            chat = await bot.get_chat(int(channel) if channel.lstrip("-").isdigit() else channel)
             member = await bot.get_chat_member(chat_id=chat.id, user_id=bot.id)
             if member.status not in ["administrator", "creator"]:
                 return err(f"Бот не админ в канале {channel}")
@@ -331,6 +331,7 @@ def main_menu(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text="🛠 Создать розыгрыш", web_app=WebAppInfo(url=f"{BASE_URL}/?{auth}"))],
         [InlineKeyboardButton(text="📋 Мои розыгрыши", web_app=WebAppInfo(url=f"{BASE_URL}/my?{auth}"))],
+        [InlineKeyboardButton(text="🎟 Мои билеты", web_app=WebAppInfo(url=f"{BASE_URL}/tickets"))],
         [InlineKeyboardButton(text="💖 Поддержать проект", web_app=WebAppInfo(url=f"{BASE_URL}/donate?{auth}"))],
     ]
     if user_id == ADMIN_ID:
@@ -375,6 +376,16 @@ async def cmd_menu(message: Message):
     await message.answer("Выберите действие:", reply_markup=main_menu(message.from_user.id))
 
 
+@router.message(Command("tickets"))
+async def cmd_tickets(message: Message):
+    if message.chat.type != "private":
+        await message.answer("Откройте личный чат с ботом и отправьте /tickets — история участия видна только вам.")
+        return
+    await message.answer("🎟 Здесь ваши билеты и итоги розыгрышей.", reply_markup=InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Открыть мои билеты", web_app=WebAppInfo(
+            url=f"{BASE_URL}/tickets"))]]))
+
+
 @router.message(Command("help"))
 async def cmd_help(message: Message):
     await message.answer(
@@ -383,7 +394,8 @@ async def cmd_help(message: Message):
         "2. Нажмите «Создать розыгрыш», заполните поля и опубликуйте.\n"
         "3. В «Моих розыгрышах» можно поставить приём участников на паузу, исключить человека, "
         "завершить розыгрыш досрочно и получить список участников.\n\n"
-        "Команды: /start, /menu, /donate, /help",
+        "Участвовали в розыгрыше? /tickets покажет ваши билеты и итоги.\n\n"
+        "Команды: /start, /menu, /tickets, /donate, /help",
         parse_mode="HTML", reply_markup=main_menu(message.from_user.id)
     )
 
@@ -414,6 +426,7 @@ async def main():
         await bot.set_my_commands([
             BotCommand(command="start", description="Главное меню"),
             BotCommand(command="menu", description="Создать розыгрыш и мои розыгрыши"),
+            BotCommand(command="tickets", description="Мои билеты и итоги розыгрышей"),
             BotCommand(command="donate", description="Поддержать проект"),
             BotCommand(command="help", description="Как это работает"),
         ])

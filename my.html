@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Мои розыгрыши</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -173,7 +174,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
   <div id="v-det" class="hid">
     <button class="mini" id="bk" style="margin-bottom:12px">← Назад</button>
     <div class="card" id="dc"></div>
-    <div class="acts"><button class="mini danger" id="fin">Завершить сейчас</button><button class="mini" id="exp">Список участников в чат</button></div>
+    <div class="acts"><a class="mini" id="repeat" style="text-decoration:none">↻ Повторить розыгрыш</a><button class="mini danger" id="fin">Завершить сейчас</button><button class="mini" id="exp">Список участников в чат</button></div>
     <div class="row" id="rowc"><span>Приём участников</span><label class="tg"><input type="checkbox" id="tgc" checked><i></i></label></div>
     <div id="banbox"><h3 class="sh">Запретить участвовать</h3>
     <div class="add2"><input id="bid" placeholder="ID или @username" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mini" id="bgo">Запретить</button></div>
@@ -267,6 +268,7 @@ async function cancelS(id){if(!await ask('Отменить запланиров�
 async function openG(id){
   cur=id;const g=items[id];$('part-search').value='';show('det');
   $('dc').innerHTML=`<b>${esc(g.prize||'')}</b><p>${esc(g.title)} · ${g.status==='active'?'идёт':'завершён'}</p>`+(g.post_url?'<p><a href="#" id="pu">Открыть пост</a></p>':'');
+  $('repeat').href='/?'+AU+'&repeat='+encodeURIComponent(id);
   if(g.post_url)$('pu').onclick=e=>{e.preventDefault();openTg(g.post_url)};
   $('rowc').classList.toggle('hid',g.status!=='active');
   $('fin').classList.toggle('hid',g.status!=='active');  /* завершить можно любой идущий розыгрыш */

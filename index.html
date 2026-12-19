@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Новый розыгрыш</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -156,6 +157,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 
 .post-photo{border:1px dashed var(--ln);border-radius:16px;padding:12px;background:color-mix(in srgb,var(--a) 4%,var(--sf));display:grid;gap:8px}.post-photo .photo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.post-photo button{border:1px solid var(--ln);border-radius:11px;padding:9px 13px;min-height:44px;background:var(--sf);font:inherit;font-weight:650;font-size:13px;color:var(--accent-ink);cursor:pointer}.post-photo button:disabled{opacity:.55}.post-photo .photo-info{margin:0;overflow-wrap:anywhere}.post-photo .photo-info.error{color:var(--tx);font-weight:650}.post-photo img,.pv .post-preview-photo{display:block;width:100%;height:auto;max-height:330px;object-fit:contain;background:#fff;border-radius:12px}.post-photo img{max-height:190px}.pv .post-preview-photo{margin:0 0 12px}.post-photo [hidden],.pv .post-preview-photo[hidden]{display:none}
+.repeat-note{padding:13px 15px;border:1px solid var(--ln);border-left:3px solid var(--a);border-radius:14px;background:var(--sf);margin-bottom:10px}.repeat-note p{font-size:13px;color:var(--mu)}.repeat-note button{border:1px solid var(--ln);padding:9px 13px;border-radius:10px;background:var(--s2);color:var(--tx);font:inherit;font-weight:650;font-size:13px;margin-top:8px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -171,6 +173,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
       <div class="wpo hid" id="wpo"><label>Затемнение<input type="range" id="wpd" min="0" max="90" value="45"></label><label>Размытие<input type="range" id="wpbl" min="0" max="20" value="0"></label></div></div>
   </div>
   <p class="lead">Настройте приз, правила и публикацию. Бот подготовит пост для вашего канала.</p>
+  <aside class="repeat-note hid" id="repeat-note"><p id="repeat-status" role="status"></p><button id="apply-repeat" type="button" class="hid">Подставить настройки</button></aside>
   <nav class="quicknav" aria-label="Разделы создания"><div class="stepnav"><button data-jump="pub-section" aria-current="step"><b>01</b>Пост</button><button data-jump="rule-section"><b>02</b>Правила</button><button data-jump="cond-section"><b>03</b>Условия</button><button data-jump="preview-section"><b>04</b>Превью</button></div><div class="draftline"><span id="draft-status" role="status">Черновик хранится на устройстве</span><button id="draft-clear" type="button">Очистить</button></div></nav>
   <section class="form-section" id="pub-section"><div class="section-head"><span class="section-num">01</span><div><h2>Публикация</h2><p>Канал, приз и текст поста</p></div></div>
 
@@ -387,6 +390,33 @@ function saveDraft(){if(restoring||$('done').classList.contains('on'))return;cle
 function pick(id,v){const b=[...$(id).querySelectorAll('button')].find(x=>x.dataset.v===v);if(b)b.click()}
 function restoreDraft(){try{const d=JSON.parse(ls.get(draftKey)||'null');if(!d||!d.fields||!d.S)return;restoring=true;for(const id of draftFields)if(typeof d.fields[id]==='string')$(id).value=d.fields[id];S.win=Math.max(1,Math.min(50,+d.S.win||1));S.chans=Array.isArray(d.S.chans)?[...new Set(d.S.chans.map(x=>normCondition(String(x))).filter(Boolean))].slice(0,10):[];pick('s1',d.S.type);pick('s2',d.S.end);pick('s0',d.S.pub);$('wn').textContent=S.win;$('wl').textContent=plural(S.win);chips();draw();$('draft-status').textContent='Черновик восстановлен'}catch(e){}finally{restoring=false}}
 restoreDraft();document.querySelectorAll('.form-section').forEach(e=>{e.addEventListener('input',saveDraft);e.addEventListener('click',saveDraft)});$('draft-clear').onclick=()=>{if(!confirm('Очистить черновик розыгрыша?'))return;restoring=true;draftFields.forEach(id=>$(id).value='');$('rc').value='';clearPhoto();S.win=1;S.chans=[];pick('s1','random');pick('s2','time');pick('s0','now');$('wn').textContent='1';$('wl').textContent=plural(1);chips();draw();restoring=false;clearDraft()};
+async function loadRepeat(id){
+  const box=$('repeat-note'),text=$('repeat-status'),apply=$('apply-repeat');
+  box.classList.remove('hid');text.textContent='Загружаем настройки прошлого розыгрыша…';
+  try{
+    const response=await fetch('/api/my/repeat?g='+encodeURIComponent(id),{headers:postHeaders(),cache:'no-store'});
+    if(response.status===401)throw new Error('Откройте «Мои розыгрыши» в Telegram, чтобы скопировать настройки.');
+    if(!response.ok)throw new Error('Не удалось открыть этот розыгрыш. Проверьте, что он ваш, и повторите из «Моих розыгрышей».');
+    const d=await response.json();
+    if(!d.channel||!d.prize)throw new Error('В прошлом розыгрыше не хватает данных. Заполните форму вручную.');
+    const oldDraft=()=>draftFields.some(id=>$(id).value)||S.chans.length||S.win!==1||S.type!=='random'||S.end!=='time'||S.pub!=='now'||postPhoto||photoBusy||photoFailed;
+    function fill(){
+      if(sendingPost)return;
+      restoring=true;clearPhoto();draftFields.forEach(id=>$(id).value='');$('rc').value='';
+      $('ch').value=d.channel;$('pz').value=d.prize;$('tp').value=d.target>=2?d.target:'';
+      S.win=Math.max(1,Math.min(50,+d.winners||1));S.chans=Array.isArray(d.channels)?[...new Set(d.channels.map(x=>normCondition(String(x))).filter(Boolean))].slice(0,10):[];
+      pick('s1',d.type==='fast_click'?'fast_click':'random');pick('s2',['time','participants','both','manual'].includes(d.endType)?d.endType:'time');pick('s0','now');
+      $('wn').textContent=S.win;$('wl').textContent=plural(S.win);chips();draw();restoring=false;saveDraft();
+      apply.classList.add('hid');text.textContent='Настройки скопированы. Даты, текст и фото не перенесены — проверьте форму перед публикацией.';
+      const page=new URL(location.href);page.searchParams.delete('repeat');history.replaceState(null,'',page);
+    }
+    if(!oldDraft())fill();else{
+      text.textContent='На устройстве есть черновик. Заменить его настройками прошлого розыгрыша?';
+      apply.classList.remove('hid');apply.onclick=fill;
+    }
+  }catch(error){text.textContent=error.message==='Failed to fetch'?'Не удалось загрузить настройки. Попробуйте ещё раз из «Моих розыгрышей».':error.message}
+}
+if(Q.get('repeat'))loadRepeat(Q.get('repeat'));
 const navButtons=[...document.querySelectorAll('[data-jump]')];navButtons.forEach(b=>b.onclick=()=>{$(b.dataset.jump).scrollIntoView({block:'start'});buzz()});function navUpdate(){let active=navButtons[0];for(const b of navButtons)if($(b.dataset.jump).getBoundingClientRect().top<=155)active=b;navButtons.forEach(b=>{if(b===active)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')})}let queued=false;window.addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;navUpdate()})}},{passive:true});navUpdate();
 [...document.querySelectorAll('main>*')].forEach((e,i)=>{if(i===0||e.classList.contains('ticket')||e.classList.contains('quicknav'))return;e.classList.add('rise');e.style.setProperty('--d',Math.min(i,10))});
 </script>

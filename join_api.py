@@ -441,6 +441,93 @@ async def api_my(request):
                        "publish_at": _iso(s.get("publish_at")), "end_at": _iso(s.get("end_time"))} for s in sched]})
 
 
+def _positive_id(value):
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", value or ""):
+        raise web.HTTPBadRequest()
+    result = int(value)
+    if result > 2**63 - 1:
+        raise web.HTTPBadRequest()
+    return result
+
+
+def _repeat_fields(gw):
+    channels = []
+    for value in (gw.get("required_channels") or []):
+        try:
+            channel = channel_conditions.normalize(value)
+        except ValueError:
+            continue
+        if channel not in channels:
+            channels.append(channel)
+    return {
+        "channel": str(gw.get("chat_id") or ""),
+        "prize": gw.get("prize") or "",
+        "type": gw.get("giveaway_type") or "random",
+        "winners": gw.get("winners_count") or 1,
+        "endType": gw.get("end_type") or "time",
+        "target": gw.get("target_participants"),
+        "channels": channels[:10],
+    }
+
+
+def _personal_user(request):
+    # Personal data must use fresh Telegram identity, not legacy signed URL parameters.
+    user = verify(request.headers.get("X-Init-Data", ""))
+    if not user:
+        raise web.HTTPUnauthorized()
+    return user
+
+
+async def api_my_repeat(request):
+    uid = _personal_user(request)["id"]
+    gid = _positive_id(request.query.get("g"))
+    gw = await asyncio.to_thread(_giveaway, gid)
+    if not gw or gw.get("creator_id") != uid:
+        raise web.HTTPNotFound()
+    return web.json_response(_repeat_fields(gw), headers={"Cache-Control": "no-store"})
+
+
+TICKET_PAGE_SIZE = 20
+
+
+def _my_tickets(uid, before):
+    query = (db.supabase.table("participants").select("id,giveaway_id").eq("user_id", uid)
+             .order("id", desc=True).limit(TICKET_PAGE_SIZE + 1))
+    tickets = (query.lt("id", before) if before else query).execute().data or []
+    page = tickets[:TICKET_PAGE_SIZE]
+    if not page:
+        return {"items": [], "next": None}
+    ids = list({row["giveaway_id"] for row in page})
+    giveaways = (db.supabase.table("giveaways").select(
+        "id,prize,channel_title,status,entries_closed,end_time,winners").in_("id", ids).execute().data or [])
+    by_id = {row["id"]: row for row in giveaways}
+    items = []
+    for row in page:
+        gw = by_id.get(row["giveaway_id"])
+        if not gw:
+            continue
+        winners = gw.get("winners")
+        if gw.get("status") == "active":
+            status = "paused" if gw.get("entries_closed") else "active"
+        elif winners is None:
+            status = "pending"
+        elif any(w.get("user_id") == uid for w in winners):
+            status = "won"
+        else:
+            status = "finished"
+        items.append({"ticket": str(row["id"]), "id": str(gw["id"]), "prize": gw.get("prize") or "Розыгрыш",
+                      "channel": gw.get("channel_title") or "Канал", "status": status,
+                      "ends_at": _iso(gw.get("end_time")) if status in ("active", "paused") else None})
+    return {"items": items, "next": str(page[-1]["id"]) if len(tickets) > TICKET_PAGE_SIZE else None}
+
+
+async def api_tickets(request):
+    uid = _personal_user(request)["id"]
+    before = request.query.get("before")
+    data = await asyncio.to_thread(_my_tickets, uid, _positive_id(before) if before is not None else None)
+    return web.json_response(data, headers={"Cache-Control": "no-store"})
+
+
 async def api_my_participants(request):
     try:
         gid = int(request.query.get("g", ""))
@@ -691,6 +778,9 @@ def setup(app: web.Application, get_bot, admin_id: int):
     app.router.add_get("/api/admin/donations", api_admin_donations)
     app.router.add_get("/my", _page("my.html"))
     app.router.add_get("/api/my", api_my)
+    app.router.add_get("/api/my/repeat", api_my_repeat)
+    app.router.add_get("/tickets", _page("tickets.html"))
+    app.router.add_get("/api/tickets", api_tickets)
     app.router.add_get("/api/my/participants", api_my_participants)
     app.router.add_post("/api/my/ban", api_my_ban)
     app.router.add_post("/api/my/close", api_my_close)

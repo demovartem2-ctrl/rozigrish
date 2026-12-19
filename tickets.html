@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Мои билеты</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f4f4fa;--surface:#fff;--line:#e2e4ef;--text:#202239;--muted:#585e75;--accent:#414dbc;--tint:#eceeff;--win:#1b6d47;--win-bg:#ddf7e9;--shadow:0 12px 30px #22214b0a}
+:root[data-tone=dark]{color-scheme:dark;--bg:#10111a;--surface:#1b1d2b;--line:#333650;--text:#f0f0fb;--muted:#bdc0d7;--accent:#bac1ff;--tint:#282d51;--win:#9decc4;--win-bg:#1d443a;--shadow:none}
+*{box-sizing:border-box}body{margin:0;color:var(--text);background:var(--bg);font:16px/1.45 system-ui,-apple-system,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 22px) 16px calc(env(safe-area-inset-bottom,0px) + 30px)}main{max-width:480px;margin:auto}h1,h2,p{margin:0}header{margin-bottom:18px}h1{font-size:clamp(29px,8vw,40px);line-height:1.08;letter-spacing:-.04em;margin:9px 0}.eyebrow{display:inline-block;color:var(--accent);background:var(--tint);border-radius:10px;padding:5px 9px;font-size:12px;font-weight:750}.lead,.note{color:var(--muted);font-size:14px}.list{display:grid;gap:12px}.ticket{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}.top{padding:14px 14px 12px;display:grid;gap:6px}.top h2{font-size:18px;line-height:1.25;overflow-wrap:anywhere}.top p{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.badge{width:max-content;max-width:100%;font-size:12px;font-weight:700;border-radius:9px;padding:4px 8px;background:var(--tint);color:var(--accent)}.badge.won{background:var(--win-bg);color:var(--win)}.bottom{border-top:1px dashed var(--line);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;font-size:13px}.number{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere}button,a.action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;color:var(--accent);background:var(--tint);border:0;border-radius:10px;font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}button:disabled{opacity:.55}.note{margin:12px 0}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+</style>
+</head>
+<body><main>
+<header><span class="eyebrow">История участия</span><h1>🎟 Мои билеты</h1><p class="lead">Номера билетов, состояние розыгрышей и результаты в одном месте.</p></header>
+<div class="list" id="list"></div><p class="note" id="note" role="status">Загружаем билеты…</p>
+<div class="tools"><button id="more" hidden>Ещё билеты</button><button id="refresh" type="button">Обновить</button></div>
+</main>
+<script>
+'use strict';
+const tg=window.Telegram?.WebApp, $=id=>document.getElementById(id);
+function mode(){let local;try{local=localStorage.getItem('mode')}catch(e){}document.documentElement.dataset.tone=local==='dark'||local!=='light'&&(tg?.colorScheme|| (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark'?'dark':'light'}
+try{tg?.ready();tg?.expand();tg?.onEvent?.('themeChanged',mode)}catch(e){}mode();matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',mode);
+const labels={active:'Идёт',paused:'Приём на паузе',pending:'Итоги подводятся',won:'Вы победили',finished:'Завершён'};
+const date=new Intl.DateTimeFormat('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
+let cursor=null,busy=false;
+function make(tag,content,cls){const node=document.createElement(tag);node.textContent=content;if(cls)node.className=cls;return node}
+function render(item){
+  if(!/^[1-9][0-9]*$/.test(item.id)||!/^\d+$/.test(item.ticket))return;
+  const article=make('article','','ticket'),top=make('div','','top'),bottom=make('div','','bottom');
+  top.append(make('span',labels[item.status]||'Розыгрыш',item.status==='won'?'badge won':'badge'),make('h2',item.prize),make('p',item.channel));
+  if(item.ends_at&&Number.isFinite(Date.parse(item.ends_at)))top.append(make('p','Итоги по времени: '+date.format(new Date(item.ends_at))+' МСК'));
+  const link=make('a',['finished','won','pending'].includes(item.status)?'Посмотреть итоги':'Открыть розыгрыш','action');
+  link.href='/join?g='+encodeURIComponent(item.id);
+  bottom.append(make('span','Билет № '+item.ticket.padStart(5,'0'),'number'),link);article.append(top,bottom);$('list').append(article);
+}
+async function load(reset){
+  if(busy||(!reset&&!cursor))return;
+  busy=true;$('refresh').disabled=$('more').disabled=true;$('note').textContent='Загружаем билеты…';
+  try{
+    const params=new URLSearchParams();if(!reset)params.set('before',cursor);
+    const response=await fetch('/api/tickets?'+params,{headers:{'X-Init-Data':tg?.initData||''},cache:'no-store'});
+    if(!response.ok)throw new Error(response.status===401?'Откройте «Мои билеты» из личного чата с ботом.':'Не удалось загрузить билеты. Попробуйте обновить.');
+    const data=await response.json();if(reset)$('list').replaceChildren();data.items.forEach(render);cursor=data.next;
+    $('more').hidden=!cursor;$('note').textContent=$('list').children.length?'':cursor?'На этой странице билетов нет. Нажмите «Ещё билеты».':'Здесь пока нет билетов. Они появятся после участия в розыгрыше.';
+  }catch(error){$('note').textContent=error instanceof TypeError?'Нет связи с сервером. Попробуйте обновить.':error.message}
+  finally{busy=false;$('refresh').disabled=$('more').disabled=false}
+}
+$('more').onclick=()=>load(false);$('refresh').onclick=()=>load(true);load(true);
+</script></body></html>
