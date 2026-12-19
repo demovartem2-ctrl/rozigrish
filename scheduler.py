@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 import pytz
 import db
+import publisher
 
 async def check_giveaways(bot):
     msk_tz = pytz.timezone('Europe/Moscow')
@@ -27,19 +28,5 @@ async def check_giveaways(bot):
         await asyncio.sleep(15)
 
 async def finish_giveaway(bot, gw):
-    if gw.get('status') == 'finished': return
-    db.finish_giveaway(gw["id"])
-    winners = db.get_random_winners(gw["id"], gw["winners_count"])
-    
-    if not winners:
-        text = "😢 Розыгрыш завершен, но участников не было."
-    else:
-        text = "🎉 <b>ИТОГИ РОЗЫГРЫША!</b> 🎉\n\n"
-        text += f"Приз: {gw['prize']}\n\n<b>Победители:</b>\n"
-        for i, w in enumerate(winners, 1):
-            if w["username"]: text += f"Выбор #{i}: @{w['username']}\n"
-            else: text += f"Выбор #{i}: <a href='tg://user?id={w['user_id']}'>Пользователь</a>\n"
-    try:
-        await bot.send_message(chat_id=gw['chat_id'], text=text, parse_mode="HTML")
-    except Exception as e:
-        logging.error(f"Не удалось отправить итоги: {e}")
+    if gw.get('status') == 'active':
+        await publisher.finish_now(bot, gw)

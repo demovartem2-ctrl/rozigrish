@@ -16,6 +16,7 @@ from aiohttp import web
 import db
 import publisher
 import giveaway_photo
+import giveaway_copy
 import channel_conditions
 from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
@@ -248,11 +249,7 @@ async def api_join(request):
             await asyncio.to_thread(db.remove_participant, gw["id"], user["id"])
             return fail("Опоздали: приз уже забрали")
         await asyncio.to_thread(db.save_winners, gw["id"], [{"user_id": user["id"], "username": name}])
-        who = f"@{user['username']}" if user.get("username") else name
-        try:
-            await bot.send_message(gw["chat_id"], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {who}", parse_mode="HTML")
-        except Exception:
-            pass
+        await publisher.send_results(bot, gw, [{"user_id": user["id"], "username": name}])
     ticket = await asyncio.to_thread(_ticket, gw["id"], user["id"])
     n = await asyncio.to_thread(_count, gw["id"])
     return web.json_response({"ok": True, "ticket": ticket, "dice": dice, "participants": n})
@@ -276,15 +273,15 @@ async def _notify_results(bot, gw):
         contact = n if n and n.startswith("@") else None
     for w in winners:
         try:
-            tail = f"\nЗа призом обратитесь к организатору: {contact}" if contact else "\nОрганизатор свяжется с вами."
-            await bot.send_message(w["user_id"], f"🏆 Поздравляем! Вы победили в розыгрыше «{prize}».{tail}")
+            next_step = f"За призом обратитесь к организатору: {giveaway_copy.esc(contact)}" if contact else "Организатор свяжется с вами."
+            await bot.send_message(w["user_id"], f"🏆 <b>Вы победили!</b>\n\n🎁 <b>Приз:</b> {giveaway_copy.esc(prize)}\n\n{next_step}", parse_mode="HTML")
         except Exception:
             pass
         await asyncio.sleep(0.05)
     if creator:
-        lst = ", ".join(f"{_name(w.get('username'))} (ID {w['user_id']})" for w in winners) or "победителей нет"
         try:
-            await bot.send_message(creator, f"🏁 Розыгрыш «{prize}» завершён.\nПобедители: {lst}")
+            text = giveaway_copy.results(prize, winners, fast=gw.get("giveaway_type") == "fast_click", private=True)
+            await bot.send_message(creator, text, parse_mode="HTML")
         except Exception:
             pass
 

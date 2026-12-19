@@ -1,15 +1,12 @@
 import asyncio
-import html
 import logging
-import re
-from html.parser import HTMLParser
 from datetime import datetime, timedelta, timezone, time as dtime
 
 import pytz
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
 import db
-import channel_conditions
+import giveaway_copy
 import giveaway_photo
 
 logger = logging.getLogger(__name__)
@@ -40,35 +37,18 @@ def btn_text(g_type: str) -> str:
 
 
 def build_text(p: dict) -> str:
-    # всё, что ввёл пользователь, экранируем: иначе символы < > & ломают HTML-разметку и пост не уходит
-    e = lambda v: html.escape(str(v if v is not None else ""))
-    links = []
-    for number, ch in enumerate(p["req_channels"], 1):
-        url = channel_conditions.url(ch)
-        title = f"Закрытый канал {number}" if p.get("photo") and url.startswith(("https://t.me/+", "https://t.me/joinchat/")) else ch
-        links.append(f'<a href="{html.escape(url, quote=True)}">{e(title)}</a>' if url else e(title))
-    req = ("\n📌 <b>Условия:</b> подписка на " + ", ".join(links)
-           + "\n<i>Подписки проверяются там, где это доступно боту.</i>") if links else ""
-    mode = "⚡ <b>Первый нажавший забирает приз!</b>" if p["g_type"] == "fast_click" else f"👑 <b>Победителей:</b> {int(p['winners'])}"
-    head = "⚡ <b>ФАСТ-КЛИК</b>" if p["g_type"] == "fast_click" else "🔥 <b>РОЗЫГРЫШ</b>"
-    foot = "👇 Жми кнопку! Кто нажмёт первым, тот и победил" if p["g_type"] == "fast_click" else "👇 Жми кнопку ниже, чтобы участвовать!"
-    return (f"{head}\n\n{e(p['post_text'])}\n\n🎁 <b>Приз:</b> {e(p['prize'])}\n{mode}\n{req}"
-            f"\n\n{foot}")
-
-
-class _CaptionLength(HTMLParser):
-    units = 0
-
-    def handle_data(self, data):
-        self.units += len(data.encode("utf-16-le")) // 2
+    text = giveaway_copy.post(p, compact=bool(p.get("photo")))
+    if p.get("scheduled") and p.get("photo") and giveaway_copy.text_length(text) > 1024:
+        legacy = giveaway_copy.legacy_photo_post(p)
+        if giveaway_copy.text_length(legacy) <= 1024:
+            return legacy
+    return text
 
 
 def validate_caption(text):
-    counter = _CaptionLength()
-    counter.feed(text)
-    counter.close()
-    if counter.units > 1024:
-        raise giveaway_photo.PhotoError(f"С фото подпись ограничена 1024 символами с учётом правил и приза. Сократите текст ещё на {counter.units - 1024} симв. или уберите фото.")
+    limit = giveaway_copy.text_length(text)
+    if limit > 1024:
+        raise giveaway_photo.PhotoError(f"С фото подпись ограничена 1024 символами с учётом правил и приза. Сократите текст ещё на {limit - 1024} симв. или уберите фото.")
 
 
 async def publish(bot, p: dict):
@@ -80,7 +60,7 @@ async def publish(bot, p: dict):
         method = bot.send_photo(p["chat_id"], BufferedInputFile(photo, filename="giveaway.jpg"),
                                 caption=text, reply_markup=kb, parse_mode="HTML")
     else:
-        method = bot.send_message(p["chat_id"], text, reply_markup=kb, parse_mode="HTML")
+        method = bot.send_message(p["chat_id"], text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
     msg = await asyncio.wait_for(method, timeout=25.0 if photo else 15.0)
     gid = None
     try:
@@ -109,13 +89,6 @@ async def publish(bot, p: dict):
     return gid
 
 
-def _mention(w: dict) -> str:
-    name = str(w.get("username") or "Участник")
-    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", name):
-        return "@" + name
-    return f'<a href="tg://user?id={w["user_id"]}">{html.escape(name)}</a>'
-
-
 async def finish_now(bot, gw: dict):
     """Подводит итоги вручную: выбирает победителей, закрывает розыгрыш и публикует итоги в канале.
     Возвращает список победителей или None, если розыгрыш уже завершён кем-то другим."""
@@ -130,21 +103,17 @@ async def finish_now(bot, gw: dict):
     except Exception:
         await asyncio.to_thread(db.reopen, gid)  # не оставляем розыгрыш закрытым без итогов
         raise
-    prize = html.escape(str(gw.get("prize") or ""))
-    if winners:
-        lines = "\n".join(f"{i}. {_mention(w)}" for i, w in enumerate(winners, 1))
-        title = "Победитель" if len(winners) == 1 else "Победители"
-        text = f"🏆 <b>Итоги розыгрыша</b>\n\n🎁 Приз: {prize}\n\n<b>{title}:</b>\n{lines}\n\nПоздравляем!"
-    else:
-        text = f"🏁 <b>Розыгрыш завершён</b>\n\n🎁 Приз: {prize}\n\nУчастников не было, победителей нет."
-    try:
-        await bot.send_message(gw["chat_id"], text, parse_mode="HTML", reply_to_message_id=gw.get("message_id"))
-    except Exception:
-        try:  # пост могли удалить: отправляем без ответа
-            await bot.send_message(gw["chat_id"], text, parse_mode="HTML")
-        except Exception as e:
-            logger.warning("итоги не отправлены: %s", e)
+    await send_results(bot, gw, winners)
     return winners
+
+
+async def send_results(bot, gw, winners):
+    text = giveaway_copy.results(gw.get("prize"), winners, fast=gw.get("giveaway_type") == "fast_click")
+    try:
+        params = {"reply_to_message_id": gw["message_id"], "allow_sending_without_reply": True} if gw.get("message_id") else {}
+        await bot.send_message(gw["chat_id"], text, parse_mode="HTML", disable_web_page_preview=True, **params)
+    except Exception as exc:
+        logger.warning("итоги не отправлены: %s", exc)
 
 
 async def _run_scheduled(bot, row: dict):
@@ -162,7 +131,7 @@ async def _run_scheduled(bot, row: dict):
     async def fail(reason: str):
         await mark("failed", error=reason[:300])
         try:
-            await bot.send_message(uid, f"❌ Не удалось опубликовать запланированный розыгрыш «{row.get('prize')}»: {reason}")
+            await bot.send_message(uid, f"⚠️ <b>Розыгрыш не опубликован</b>\n\n<b>Приз:</b> {giveaway_copy.esc(row.get('prize'))}\n{giveaway_copy.esc(reason)}", parse_mode="HTML")
         except Exception:
             pass
 
@@ -187,10 +156,10 @@ async def _run_scheduled(bot, row: dict):
             "winners": row.get("winners_count") or 1, "end_type": row.get("end_type") or "time",
             "end_time": end_iso, "target_part": row.get("target_participants"),
             "req_channels": row.get("required_channels") or [], "post_text": post_text, "photo": photo,
-            "creator_id": uid})
+            "creator_id": uid, "scheduled": True})
         await mark("published", giveaway_id=gid)
         try:
-            await bot.send_message(uid, f"✅ Розыгрыш «{row.get('prize')}» опубликован в канале {chat.title}.")
+            await bot.send_message(uid, f"✅ <b>Розыгрыш опубликован</b>\n\n<b>Приз:</b> {giveaway_copy.esc(row.get('prize'))}\n<b>Канал:</b> {giveaway_copy.esc(chat.title)}", parse_mode="HTML")
         except Exception:
             pass
     except Exception as e:

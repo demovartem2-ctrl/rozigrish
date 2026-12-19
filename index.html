@@ -158,6 +158,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
 
 .post-photo{border:1px dashed var(--ln);border-radius:16px;padding:12px;background:color-mix(in srgb,var(--a) 4%,var(--sf));display:grid;gap:8px}.post-photo .photo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.post-photo button{border:1px solid var(--ln);border-radius:11px;padding:9px 13px;min-height:44px;background:var(--sf);font:inherit;font-weight:650;font-size:13px;color:var(--accent-ink);cursor:pointer}.post-photo button:disabled{opacity:.55}.post-photo .photo-info{margin:0;overflow-wrap:anywhere}.post-photo .photo-info.error{color:var(--tx);font-weight:650}.post-photo img,.pv .post-preview-photo{display:block;width:100%;height:auto;max-height:330px;object-fit:contain;background:#fff;border-radius:12px}.post-photo img{max-height:190px}.pv .post-preview-photo{margin:0 0 12px}.post-photo [hidden],.pv .post-preview-photo[hidden]{display:none}
 .repeat-note{padding:13px 15px;border:1px solid var(--ln);border-left:3px solid var(--a);border-radius:14px;background:var(--sf);margin-bottom:10px}.repeat-note p{font-size:13px;color:var(--mu)}.repeat-note button{border:1px solid var(--ln);padding:9px 13px;border-radius:10px;background:var(--s2);color:var(--tx);font:inherit;font-weight:650;font-size:13px;margin-top:8px;cursor:pointer}
+.pv .post-rule,.pv .post-cond,.pv .post-desc,.pv .post-cta{margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}.pv .post-title{font-size:19px}.pv .post-cta,.pv .post-cond small{color:var(--mu)}
 </style>
 </head>
 <body>
@@ -221,7 +222,7 @@ label{font-weight:700;line-height:1.4}input:not([type=range]):not([type=checkbox
   <div class="card plan hid" id="plan" style="margin-top:6px"></div>
 
   <div class="pv" id="preview-section"><h3>Так будет выглядеть пост</h3>
-    <div class="card"><div class="pv-head" id="preview-channel">Ваш канал</div><img class="post-preview-photo" id="preview-photo" alt="Фото в посте" hidden><b id="preview-title">🔥 РОЗЫГРЫШ</b><p id="pvt"></p><p>🎁 <b>Приз:</b> <span id="pp"></span></p><p id="pm"></p><p id="pc"></p><div class="fk" id="fkb">🎁 Участвовать</div></div></div>
+    <div class="card"><div class="pv-head" id="preview-channel">Ваш канал</div><img class="post-preview-photo" id="preview-photo" alt="Фото в посте" hidden><b id="preview-title" class="post-title">🎁 Розыгрыш</b><div><b>Приз:</b> <span id="pp"></span></div><p id="pvt" class="post-desc"></p><div id="pm" class="post-rule"></div><div id="pc" class="post-cond"></div><p id="preview-cta" class="post-cta"></p><div class="fk" id="fkb">🎁 Участвовать</div></div></div>
 </main>
 <div class="bar"><p class="micro" id="action-context">Пост будет опубликован в указанном канале</p><button class="btn" id="go">Опубликовать</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -303,10 +304,10 @@ function plan(){
   if(L.length<2&&S.pub!=='at'){el.classList.add('hid');return}
   el.innerHTML='<b>График</b>'+L.map(x=>'<p>'+x+'</p>').join('');el.classList.remove('hid');
 }
-['tm','pt'].forEach(i=>{$(i).oninput=plan;$(i).onchange=plan});
+['tm','pt','tp'].forEach(i=>{$(i).oninput=draw;$(i).onchange=draw});
 seg($('s1'),0,v=>{S.type=v;$('rwWin').classList.toggle('open',v==='random');$('fEnd').classList.toggle('hid',v==='fast_click');$('fastHint').classList.toggle('hid',v!=='fast_click');draw()});
-seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v==='time'||v==='both');$('rwTp').classList.toggle('open',v==='participants'||v==='both');plan()});
-seg($('s0'),0,v=>{S.pub=v;$('rwPb').classList.toggle('open',v==='at');$('go').textContent=v==='at'?'Запланировать':'Опубликовать';plan()});
+seg($('s2'),0,v=>{S.end=v;$('rwTm').classList.toggle('open',v==='time'||v==='both');$('rwTp').classList.toggle('open',v==='participants'||v==='both');draw()});
+seg($('s0'),0,v=>{S.pub=v;$('rwPb').classList.toggle('open',v==='at');$('go').textContent=v==='at'?'Запланировать':'Опубликовать';draw()});
 function plural(n){return n%10===1&&n%100!==11?'победитель':(n%10>1&&n%10<5&&(n%100<10||n%100>20))?'победителя':'победителей'}
 function win(d){S.win=Math.min(50,Math.max(1,S.win+d));$('wn').textContent=S.win;$('wl').textContent=plural(S.win);buzz();draw()}
 $('m').onclick=()=>win(-1);$('p').onclick=()=>win(1);
@@ -328,7 +329,7 @@ function photoControls(){
   $('go').disabled=photoBusy||photoFailed||sendingPost;
 }
 function showPhoto(url){if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl=url;for(const id of ['photo-thumb','preview-photo']){const el=$(id);el.hidden=!url;if(url)el.src=url;else el.removeAttribute('src')}}
-function clearPhoto(){if(photoRequest)photoRequest.abort();photoRequest=null;postPhoto=null;photoBusy=false;photoFailed=false;$('post-photo').value='';showPhoto('');photoStatus('');photoControls()}
+function clearPhoto(){if(photoRequest)photoRequest.abort();photoRequest=null;postPhoto=null;photoBusy=false;photoFailed=false;$('post-photo').value='';showPhoto('');photoStatus('');photoControls();draw()}
 $('photo-pick').onclick=()=>$('post-photo').click();
 $('photo-remove').onclick=()=>{clearPhoto();$('photo-pick').focus()};
 $('post-photo').onchange=async e=>{
@@ -341,18 +342,34 @@ $('post-photo').onchange=async e=>{
     if(!response.ok){const j=await response.json().catch(()=>({}));throw new Error(j.message||(response.status===413?'Фото должно быть не больше 15 МБ':'Не удалось подготовить фото'))}
     const blob=await response.blob();if(blob.type!=='image/jpeg'||!blob.size)throw new Error('Не удалось подготовить фото');
     if(photoRequest!==request)return;
-    postPhoto=blob;showPhoto(URL.createObjectURL(blob));photoStatus(file.name+' · фото не сохраняется в черновике');buzz();
+    postPhoto=blob;showPhoto(URL.createObjectURL(blob));photoStatus(file.name+' · фото не сохраняется в черновике');draw();buzz();
   }catch(error){if(photoRequest!==request)return;photoFailed=!postPhoto;photoStatus((error.message==='Failed to fetch'?'Нет связи с сервером. Выберите фото ещё раз.':error.message)+(postPhoto?' · оставлено прежнее фото':''),true)}
   finally{if(photoRequest===request){photoRequest=null;photoBusy=false;photoControls()}}
 };
 function draw(){
-  $('text-count').textContent=$('tx').value.length+'/1500';$('preview-channel').textContent=norm($('ch').value)||'Ваш канал';$('preview-title').textContent=S.type==='fast_click'?'⚡ ФАСТ-КЛИК':'🔥 РОЗЫГРЫШ';$('action-context').textContent=S.pub==='at'?'Запланированная публикация по Москве':'Пост будет опубликован в указанном канале';
-  $('pvt').innerHTML=esc($('tx').value.trim()||'Участвуйте!');
-  $('pp').innerHTML=esc($('pz').value.trim()||'…');
-  $('pm').innerHTML=S.type==='fast_click'?'⚡ <b>Первый нажавший забирает приз!</b>':`👑 <b>Победителей:</b> ${S.win}`;
-  $('fkb').textContent=S.type==='fast_click'?'⚡ КЛИК!':'🎁 Участвовать';
-  $('pc').innerHTML=S.chans.length?'📌 <b>Условия:</b> подписка на '+esc(S.chans.join(', '))+'<br><small>Проверка подписок — там, где это доступно боту.</small>':'';
-  $('pc').style.display=S.chans.length?'':'none';
+  const fast=S.type==='fast_click', now=mskNow(), day=86400000;
+  $('text-count').textContent=$('tx').value.length+'/1500';$('preview-channel').textContent=norm($('ch').value)||'Ваш канал';$('preview-title').textContent=fast?'⚡ Фаст-клик':'🎁 Розыгрыш';$('action-context').textContent=S.pub==='at'?'Запланированная публикация по Москве':'Пост будет опубликован в указанном канале';
+  const description=$('tx').value.trim();$('pvt').textContent=description==='Участвуйте!'?'':description;$('pvt').hidden=!$('pvt').textContent;
+  $('pp').textContent=$('pz').value.trim()||'…';
+  const target=+$('tp').value,publish=$('pt').value,time=$('tm').value;
+  let deadline='';
+  if(time&&['time','both'].includes(S.end)){
+    const pub=S.pub==='at'&&publish?((hm(publish)-now+1440)%1440||1440):0;
+    const end=(hm(time)-now-pub+2880)%1440||1440;
+    const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(Date.now()+Math.floor((now+pub+end)/1440)*day));
+    deadline=date+' в '+time+' МСК';
+  }
+  let endRule='';
+  if(S.end==='both'&&deadline&&target>=2)endRule='⏳ <b>Итоги:</b> '+deadline+' или при '+target+' участниках — что наступит раньше.';
+  else if(deadline)endRule='⏳ <b>Итоги:</b> '+deadline;
+  else if(S.end==='participants'&&target>=2)endRule='👥 <b>Итоги:</b> при '+target+' участниках.';
+  else if(S.end==='manual')endRule='⏳ <b>Итоги:</b> когда организатор завершит розыгрыш.';
+  $('pm').innerHTML=fast?'⚡ Приз получает тот, кто первым нажмёт кнопку.':`🏆 <b>Победителей:</b> ${S.win}${endRule?'<br>'+endRule:''}`;
+  $('fkb').textContent=fast?'⚡ КЛИК!':'🎁 Участвовать';
+  const labels=S.chans.map((ch,i)=>esc(/^https:\/\/t\.me\/(?:\+|joinchat\/)/.test(ch)?'Закрытый канал '+(i+1):ch));
+  $('pc').innerHTML=labels.length?'📌 <b>Условия участия</b><br>Подпишитесь на каналы:<br>'+(postPhoto?labels.join(', '):'• '+labels.join('<br>• '))+'<br><small><i>Бот проверяет подписки там, где это возможно.</i></small>':'';
+  $('pc').style.display=labels.length?'':'none';
+  $('preview-cta').textContent=fast?'Готовы? Нажмите кнопку под постом.':'Нажмите кнопку под постом, чтобы участвовать.';$('preview-cta').hidden=!!postPhoto;
   plan();
 }
 ['tx','pz','ch'].forEach(i=>$(i).oninput=draw);draw();

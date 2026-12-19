@@ -21,6 +21,7 @@ import join_api
 import publisher
 import channel_conditions
 import giveaway_photo
+import giveaway_copy
 from postgrest.exceptions import APIError
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -243,7 +244,7 @@ async def start_web_server():
 @router.message(Command("donate"))
 async def cmd_donate(message: Message):
     await message.answer(
-        "💖 <b>Поддержать проект</b>\n\nСервис бесплатный. Если он вам полезен, можно отправить пожертвование звёздами ⭐. Это помогает развивать бота.",
+        giveaway_copy.DONATE,
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="💖 Поддержать", web_app=WebAppInfo(url=f"{BASE_URL}/donate?{join_api.url_auth(message.from_user.id)}"))]
@@ -269,7 +270,7 @@ async def on_successful_payment(message: Message):
     sp = message.successful_payment
     u = message.from_user
     await asyncio.to_thread(db.add_donation, u.id, u.username or u.full_name, sp.total_amount, sp.telegram_payment_charge_id)
-    await message.answer(f"💖 Спасибо за поддержку! Получено {sp.total_amount} ⭐")
+    await message.answer(f"💖 <b>Спасибо за поддержку!</b>\n\nПолучено: <b>{sp.total_amount} ⭐</b>", parse_mode="HTML")
     try:
         who = f"@{u.username}" if u.username else u.full_name
         await bot.send_message(ADMIN_ID, f"💖 Пожертвование: {sp.total_amount} ⭐ от {who} (ID {u.id})")
@@ -304,20 +305,19 @@ async def join_giveaway(callback: CallbackQuery):
         added = db.add_participant(gw["id"], callback.from_user.id, name)
         if added and db.claim_finish(gw["id"]):  # атомарно: победить может только один
             db.save_winners(gw["id"], [{"user_id": callback.from_user.id, "username": name}])
-            winner_name = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
-            await callback.answer("⚡ ТЫ ПОБЕДИЛ!", show_alert=True)
-            await bot.send_message(gw['chat_id'], f"⚡ <b>ФАСТ-КЛИК ЗАВЕРШЕН!</b>\nПобедитель: {winner_name}", parse_mode="HTML")
+            await callback.answer("⚡ Вы победили!", show_alert=True)
+            await publisher.send_results(bot, gw, [{"user_id": callback.from_user.id, "username": name}])
         else:
             if added:
                 db.remove_participant(gw["id"], callback.from_user.id)
-            await callback.answer("❌ Опоздал! Кто-то уже забрал приз.", show_alert=True)
+            await callback.answer("Кто-то уже забрал приз.", show_alert=True)
         return
 
     added = db.add_participant(gw["id"], callback.from_user.id, name)
     if added:
-        await callback.answer("✅ Ты участвуешь! Удачи! 🍀", show_alert=True)
+        await callback.answer("🎟 Вы участвуете! Билет — в /tickets.", show_alert=True)
     else:
-        await callback.answer("Ты уже участвуешь! 😉", show_alert=True)
+        await callback.answer("Вы уже участвуете. Ваш билет — в /tickets.", show_alert=True)
 
 
 async def check_subscription(user_id: int, channels: list):
@@ -339,41 +339,45 @@ def main_menu(user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+async def show_menu(message: Message):
+    if message.chat.type != "private":
+        await message.answer("Откройте личный чат с ботом и отправьте /menu.")
+        return
+    await message.answer(giveaway_copy.MENU, parse_mode="HTML", reply_markup=main_menu(message.from_user.id))
+
+
 @router.message(Command("start"))
 async def cmd_start(message: Message, command: CommandObject):
-    # Участник пришёл из поста: открываем Mini App участия (подписка бота не нужна)
     arg = command.args or ""
-    if arg.startswith("join_"):
-        gid = arg[5:]
-        if not gid.isdigit():
-            await message.answer("Ссылка на розыгрыш повреждена. Откройте розыгрыш из поста ещё раз.")
-            return
-        label = "🎲 Участвовать"
-        try:
-            row = db.supabase.table("giveaways").select("status,giveaway_type").eq("id", int(gid)).execute()
-            if row.data and row.data[0].get("giveaway_type") == "fast_click":
-                label = "⚡ КЛИК!"
-            if row.data and row.data[0].get("status") != "active":
-                label = "🏆 Посмотреть итоги"
-        except Exception:
-            pass
-        await message.answer(
-            "🎁 Откройте розыгрыш:",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text=label, web_app=WebAppInfo(url=f"{BASE_URL}/join?g={gid}&{join_api.url_auth(message.from_user.id)}"))]
-            ])
-        )
-        return
+    if message.chat.type != "private" or not arg.startswith("join_"):
+        return await show_menu(message)
+    try:
+        gid = join_api._positive_id(arg[5:])
+    except web.HTTPBadRequest:
+        return await message.answer("Ссылка повреждена. Откройте розыгрыш заново из поста в канале.")
 
-    await message.answer(
-        "👋 Привет! Здесь можно создавать розыгрыши в своих каналах. Сервис бесплатный.",
-        reply_markup=main_menu(message.from_user.id)
-    )
+    def load():
+        row = join_api._giveaway(gid)
+        if row and row.get("status") == "active":
+            return row, join_api._ticket(gid, message.from_user.id) is not None
+        return row, False
+
+    try:
+        row, joined = await asyncio.to_thread(load)
+    except Exception:
+        return await message.answer("Не удалось загрузить розыгрыш. Попробуйте открыть ссылку из поста ещё раз.")
+    if not row:
+        return await message.answer("Розыгрыш не найден. Проверьте ссылку в посте канала.")
+    text, label = giveaway_copy.join_card(row, joined=joined)
+    await message.answer(text, parse_mode="HTML", disable_web_page_preview=True,
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                             InlineKeyboardButton(text=label, web_app=WebAppInfo(
+                                 url=f"{BASE_URL}/join?g={gid}&{join_api.url_auth(message.from_user.id)}"))]]))
 
 
 @router.message(Command("menu", "create", "my"))
 async def cmd_menu(message: Message):
-    await message.answer("Выберите действие:", reply_markup=main_menu(message.from_user.id))
+    await show_menu(message)
 
 
 @router.message(Command("tickets"))
@@ -381,23 +385,15 @@ async def cmd_tickets(message: Message):
     if message.chat.type != "private":
         await message.answer("Откройте личный чат с ботом и отправьте /tickets — история участия видна только вам.")
         return
-    await message.answer("🎟 Здесь ваши билеты и итоги розыгрышей.", reply_markup=InlineKeyboardMarkup(
+    await message.answer(giveaway_copy.TICKETS, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="Открыть мои билеты", web_app=WebAppInfo(
             url=f"{BASE_URL}/tickets"))]]))
 
 
 @router.message(Command("help"))
 async def cmd_help(message: Message):
-    await message.answer(
-        "ℹ️ <b>Как это работает</b>\n\n"
-        "1. Добавьте бота администратором в свой канал.\n"
-        "2. Нажмите «Создать розыгрыш», заполните поля и опубликуйте.\n"
-        "3. В «Моих розыгрышах» можно поставить приём участников на паузу, исключить человека, "
-        "завершить розыгрыш досрочно и получить список участников.\n\n"
-        "Участвовали в розыгрыше? /tickets покажет ваши билеты и итоги.\n\n"
-        "Команды: /start, /menu, /tickets, /donate, /help",
-        parse_mode="HTML", reply_markup=main_menu(message.from_user.id)
-    )
+    await message.answer(giveaway_copy.HELP, parse_mode="HTML", reply_markup=(
+        main_menu(message.from_user.id) if message.chat.type == "private" else None))
 
 
 # --- АДМИН (только ADMIN_ID) ---
