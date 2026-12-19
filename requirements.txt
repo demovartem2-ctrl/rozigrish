@@ -3,3 +3,5 @@ supabase>=2.6.0
 aiohttp
 pytz
 python-dateutil
+Pillow>=11.3,<13
+pillow-heif>=1.1,<2

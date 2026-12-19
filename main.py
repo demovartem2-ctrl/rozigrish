@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 from datetime import datetime
@@ -19,6 +20,8 @@ import scheduler
 import join_api
 import publisher
 import channel_conditions
+import giveaway_photo
+from postgrest.exceptions import APIError
 
 TOKEN = os.getenv("BOT_TOKEN")
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://rozgirish-xpjl.onrender.com")
@@ -46,15 +49,52 @@ async def handle_health(request):
     return web.Response(text="ok")
 
 
+async def handle_photo_preview(request):
+    if not join_api.auth_strict(request):
+        return web.json_response({"message": "Откройте «Создать розыгрыш» из чата с ботом"}, status=401)
+    try:
+        raw = await giveaway_photo.read_bounded(request.content.read, giveaway_photo.MAX_UPLOAD,
+                                                "Фото должно быть не больше 15 МБ")
+        photo = await giveaway_photo.normalize(raw)
+    except giveaway_photo.PhotoError as exc:
+        return web.json_response({"message": str(exc)}, status=400)
+    return web.Response(body=photo, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+async def _photo_form(request):
+    reader = await request.multipart()
+    field = await reader.next()
+    if field is None or field.name != "data":
+        raise giveaway_photo.PhotoError("Не удалось прочитать данные розыгрыша")
+    raw_data = await giveaway_photo.read_bounded(field.read_chunk, 32768, "Данные розыгрыша слишком длинные")
+    data = json.loads(raw_data)
+    field = await reader.next()
+    if not isinstance(data, dict) or field is None or field.name != "photo":
+        raise giveaway_photo.PhotoError("Выберите фото заново")
+    photo = await giveaway_photo.read_bounded(field.read_chunk, giveaway_photo.MAX_UPLOAD,
+                                              "Фото должно быть не больше 15 МБ")
+    return data, photo
+
+
 async def handle_create_giveaway(request):
     def err(msg):
         return web.json_response({"status": "error", "message": msg})
 
     try:
-        data = await request.json()
-        user = join_api.auth(request)
+        with_photo = request.content_type == "multipart/form-data"
+        user = join_api.auth_strict(request) if with_photo else join_api.auth(request)
         if not user:
             return err("❌ Не удалось определить аккаунт. Откройте «Создать розыгрыш» из чата с ботом.")
+        raw_photo = None
+        if not with_photo:
+            data = await request.json()
+        else:
+            if request.content_length and request.content_length > giveaway_photo.MAX_UPLOAD + 65536:
+                return err("Фото должно быть не больше 15 МБ")
+            try:
+                data, raw_photo = await _photo_form(request)
+            except (TypeError, ValueError, AssertionError) as exc:
+                return err(str(exc) if isinstance(exc, giveaway_photo.PhotoError) else "Не удалось прочитать фото. Выберите его заново.")
         user_id = int(user["id"])
 
         channel = str(data.get("channel", "")).strip()
@@ -140,31 +180,47 @@ async def handle_create_giveaway(request):
         plan = {"publish": publisher.label(publish_at, now) if publish_at else None,
                 "end": publisher.label(end_dt, now) if end_dt else None}
 
+        post = {
+            "chat_id": chat.id, "channel_title": chat.title, "prize": prize, "g_type": g_type,
+            "winners": winners, "end_type": end_type, "end_time": end_time_iso,
+            "target_part": target_part, "req_channels": req_channels, "post_text": post_text,
+            "creator_id": user_id}
+        if raw_photo is not None:
+            post["photo"] = await giveaway_photo.normalize(raw_photo)
+            publisher.validate_caption(publisher.build_text(post))
+
         if publish_at:
+            photo_key = None
             try:
-                await asyncio.to_thread(db.add_scheduled, {
+                if with_photo:
+                    photo_key = await asyncio.to_thread(giveaway_photo.put_scheduled, user_id, post["photo"])
+                sid = await asyncio.to_thread(db.add_scheduled, {
                     "creator_id": user_id, "chat_id": chat.id, "channel_title": chat.title,
                     "prize": prize, "giveaway_type": g_type, "winners_count": winners,
                     "end_type": end_type, "end_time": end_time_iso, "target_participants": target_part,
-                    "required_channels": req_channels, "post_text": post_text,
+                    "required_channels": req_channels, "post_text": giveaway_photo.pack_text(post_text, photo_key),
                     "publish_at": publish_at.isoformat()})
-            except Exception as e:
-                logger.error(f"Не удалось запланировать: {e}")
-                return err("Планирование не настроено: выполните setup.sql в Supabase (таблица scheduled_giveaways)")
+                if not sid:
+                    raise RuntimeError("No scheduled row returned")
+            except Exception as exc:
+                # On a connection failure, the insert may have succeeded. Leave the photo
+                # intact rather than break a possibly committed scheduled post.
+                if photo_key and isinstance(exc, APIError):
+                    await asyncio.to_thread(giveaway_photo.delete_scheduled, user_id, photo_key)
+                logger.error("Не удалось запланировать: %s", type(exc).__name__)
+                return err("Не удалось подтвердить расписание. Перед повтором проверьте «Мои розыгрыши».")
             return web.json_response({"status": "ok", "scheduled": True, "plan": plan})
 
         try:
-            await publisher.publish(bot, {
-                "chat_id": chat.id, "channel_title": chat.title, "prize": prize, "g_type": g_type,
-                "winners": winners, "end_type": end_type, "end_time": end_time_iso,
-                "target_part": target_part, "req_channels": req_channels, "post_text": post_text,
-                "creator_id": user_id})
+            await publisher.publish(bot, post)
         except asyncio.TimeoutError:
             return err("❌ Таймаут отправки.")
         return web.json_response({"status": "ok", "scheduled": False, "plan": plan})
-    except Exception as e:
-        logger.error(f"Критическая ошибка API: {e}")
-        return err(str(e))
+    except giveaway_photo.PhotoError as exc:
+        return err(str(exc))
+    except Exception as exc:
+        logger.error("Ошибка создания розыгрыша: %s", type(exc).__name__)
+        return err("Не удалось опубликовать розыгрыш. Проверьте права бота и канал перед повтором.")
 
 
 async def start_web_server():
@@ -173,6 +229,7 @@ async def start_web_server():
     app.router.add_get('/', handle_index)
     app.router.add_get('/health', handle_health)
     app.router.add_post('/api/create_giveaway', handle_create_giveaway)
+    app.router.add_post('/api/create_giveaway/photo_preview', handle_photo_preview)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", 10000))

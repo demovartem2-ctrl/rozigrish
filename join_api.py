@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 import db
 import publisher
+import giveaway_photo
 import channel_conditions
 from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
@@ -503,10 +504,14 @@ async def api_my_cancel(request):
         return web.json_response({"ok": False})
 
     def q():
-        r = db.supabase.table("scheduled_giveaways").select("creator_id").eq("id", sid).execute().data
+        r = db.supabase.table("scheduled_giveaways").select("creator_id,post_text").eq("id", sid).execute().data
         if not r or (r[0]["creator_id"] != user["id"] and user["id"] != request.app["admin_id"]):
             return False
-        return db.update_scheduled(sid, {"status": "cancelled"}, "pending")
+        cancelled = db.update_scheduled(sid, {"status": "cancelled"}, "pending")
+        if cancelled:
+            _, key = giveaway_photo.unpack_text(r[0].get("post_text"))
+            giveaway_photo.delete_scheduled(r[0]["creator_id"], key)
+        return cancelled
 
     return web.json_response({"ok": await asyncio.to_thread(q)})
 
